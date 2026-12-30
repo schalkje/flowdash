@@ -1,13 +1,16 @@
 // @ts-check
 const { defineConfig, devices } = require('@playwright/test');
 
+// A project's testIgnore replaces the top-level one, so each project repeats this.
+const SCRATCH = ['**/_scratch/**'];
+
 /**
  * @see https://playwright.dev/docs/test-configuration
  */
 module.exports = defineConfig({
   testDir: './tests',
   /* Exploratory / scratch specs are not part of the canonical suite. */
-  testIgnore: ['**/_scratch/**'],
+  testIgnore: SCRATCH,
   /* Run tests in files in parallel */
   fullyParallel: true,
   /* Fail the build on CI if you accidentally left test.only in the source code. */
@@ -41,13 +44,13 @@ module.exports = defineConfig({
       /* Perf specs run only in the dedicated `perf` project (workers: 1) so
        * they don't compete for CPU with parallel suites and produce noisy
        * timings. Visual-regression also stays out for the same reason. */
-      testIgnore: ['**/performance.spec.js', '**/perf-*.spec.js'],
+      testIgnore: [...SCRATCH, '**/performance.spec.js', '**/perf-*.spec.js'],
     },
 
     {
       name: 'webkit',
       use: { ...devices['Desktop Safari'] },
-      testIgnore: ['**/performance.spec.js', '**/perf-*.spec.js'],
+      testIgnore: [...SCRATCH, '**/performance.spec.js', '**/perf-*.spec.js'],
     },
 
     {
