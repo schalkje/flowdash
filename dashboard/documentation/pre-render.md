@@ -63,7 +63,7 @@ Otherwise it is **removed** from the nodes and edges of the data object before t
 
 `settings.prerenderMetadata.fingerprint` is a hash of the node ids, the edges, and the layout settings `nodeSpacing`, `containerMargin`, `layoutMechanism` and `horizontal`. The dashboard computes it again at load time. When it differs, the data is outdated: the console shows a warning and the data is not used.
 
-- A setting that equals its default does not count, whether it is written out or left out. Files whose fingerprint was made with the defaults written out stay valid.
+- A setting that equals its default does not count, whether it is written out or left out. The order of the keys does not matter. Files whose fingerprint was made with the defaults written out stay valid.
 - Data without a fingerprint is accepted.
 - Changes that keep the ids the same, such as another label or node type, are not detected. Generate the file again after such a change.
 
@@ -411,7 +411,7 @@ const enhancedDashboardData = await generatePrerenderData(
 
 **Data cleanup:**
 
-- Moves `width` and `height` into `prerender` object (not at node root)
+- Moves the calculated `width` and `height` into the `prerender` object. A `width` or `height` that the source data sets also stays on the node, so that it still counts when the pre-render data is not used
 - Removes `expandedSize` (internal property)
 - Removes default `layout.minimumSize` when all values are defaults
 - Removes empty `layout` objects

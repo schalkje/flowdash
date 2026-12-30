@@ -3323,6 +3323,9 @@ export async function generatePrerenderData(dashboardData, containerSelector = '
     document.body.appendChild(container);
   }
 
+  // Drawing fills in a size on every node, so note which ones the data sets itself
+  const ownSizes = collectOwnSizes(dashboardData.nodes);
+
   try {
     // Create dashboard with pre-render settings
     const tempSettings = {
@@ -3368,7 +3371,7 @@ export async function generatePrerenderData(dashboardData, containerSelector = '
     });
 
     // Extract enhanced data
-    const enhancedNodes = extractNodePositionsFromTree(dashboard.main.root);
+    const enhancedNodes = extractNodePositionsFromTree(dashboard.main.root, ownSizes);
 
     console.log('🎨 Extracting edge paths...');
 
@@ -3412,11 +3415,28 @@ export async function generatePrerenderData(dashboardData, containerSelector = '
 }
 
 /**
+ * Collect the sizes that the data sets on its nodes
+ * @param {Array} nodes - Array of nodes, before they are drawn
+ * @returns {Map} Node ID to an object with the width and height that are set
+ */
+function collectOwnSizes(nodes, sizes = new Map()) {
+  for (const node of nodes || []) {
+    const own = {};
+    if (node.width !== undefined) own.width = node.width;
+    if (node.height !== undefined) own.height = node.height;
+    if (node.id !== undefined) sizes.set(node.id, own);
+    collectOwnSizes(node.children, sizes);
+  }
+  return sizes;
+}
+
+/**
  * Extract node positions from the rendered tree
  * @param {Object} rootNode - The root node from the dashboard
+ * @param {Map} ownSizes - Sizes that the source data sets, by node ID
  * @returns {Array} Enhanced nodes with pre-render data
  */
-function extractNodePositionsFromTree(rootNode) {
+function extractNodePositionsFromTree(rootNode, ownSizes) {
   if (!rootNode) {
     console.warn('🎨 Missing rootNode');
     return [];
@@ -3456,6 +3476,8 @@ function extractNodePositionsFromTree(rootNode) {
         enhanced[key] = nodeData[key];
       }
     }
+    // Sizes of the source data stay on the node, for when the pre-render data is not used
+    Object.assign(enhanced, ownSizes.get(nodeData.id));
 
     // 2. Add pre-render data BEFORE children
     if (typeof renderNode.x === 'number' && typeof renderNode.y === 'number') {

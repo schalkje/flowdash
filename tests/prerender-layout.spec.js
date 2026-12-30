@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { settled } from './helpers/canvas.js';
-import { loadDashboard } from './helpers/api-hooks.js';
+import { baselineData, loadDashboard } from './helpers/api-hooks.js';
 
 /**
  * After the first drawing, a dashboard with pre-rendered data behaves as one
@@ -119,4 +119,57 @@ test.describe('Layout with pre-rendered data', () => {
       expectNeighboursToMove(await layoutsAroundCollapse(page));
     });
   }
+});
+
+test.describe('Newly generated pre-rendered data', () => {
+  const source = () => ({
+    ...baselineData({ nodeSpacing: { vertical: 5, horizontal: 40 } }),
+    nodes: [
+      {
+        id: 'root',
+        label: 'Root',
+        type: 'Lane',
+        children: [
+          { id: 'sized', label: 'Sized', type: 'Node', width: 300, height: 80 },
+          { id: 'round', label: 'Round', type: 'Circle', width: 90, height: 90 },
+          { id: 'plain', label: 'Plain', type: 'Node' },
+        ],
+      },
+    ],
+  });
+
+  const generate = (page, data) =>
+    page.evaluate((d) => window.flowDashboard.generatePrerenderData(d), data);
+
+  async function layoutOf(page, data) {
+    await loadDashboard(page, data);
+    await settled(page);
+    return readLayout(page);
+  }
+
+  const switchOff = (data) => ({ ...data, settings: { ...data.settings, usePrerender: false } });
+
+  test('is accepted, and gives the layout of its source when switched off or generated again', async ({
+    page,
+  }) => {
+    const warnings = [];
+    page.on('console', (message) => {
+      if (message.text().includes('prerender data is stale')) warnings.push(message.text());
+    });
+
+    const expected = await layoutOf(page, source());
+    expect(expected.boxes.sized.slice(2)).toEqual([300, 80]);
+    expect(expected.boxes.round.slice(2)).toEqual([90, 90]);
+
+    const once = await generate(page, source());
+    const twice = await generate(page, once);
+
+    const accepted = await layoutOf(page, once);
+    expect(warnings).toEqual([]);
+    for (const id of ['sized', 'round', 'plain']) {
+      expect(accepted.boxes[id].slice(2)).toEqual(expected.boxes[id].slice(2));
+    }
+    expect(await layoutOf(page, switchOff(once))).toEqual(expected);
+    expect(await layoutOf(page, switchOff(twice))).toEqual(expected);
+  });
 });
