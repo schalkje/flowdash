@@ -140,6 +140,7 @@ The performance benchmarks (`npm run test:perf`) are not part of the standard ch
 - **Commit messages and pull request titles:** a conventional prefix (`feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `ci`, `chore`), with an optional scope, then a short summary and the issue number: `docs(settings): document validationIndicatorMode (#15)`.
 - **Versions:** bump only for a release, with `npm version <bump>` from `/dashboard/`, never as part of a feature change.
 - **Documentation:** update the matching file in `dashboard/documentation/` when behaviour or settings change.
+- **Red Playwright checks (temporary):** the owner decided on 2026-12-30 that, until #19 and #23 are closed, a `risk:low` or `risk:medium` pull request may merge while `Playwright (chromium)` and `Playwright (webkit)` are red or cancelled. Every other check must pass, the review must leave nothing important open, and no new browser test failure caused by the change may be known. State the use of this exception on the pull request. Remove this line when both issues are closed.
 
 <!-- gimli:begin -->
 
