@@ -94,5 +94,7 @@ module.exports = defineConfig({
     url: 'http://localhost:8000',
     reuseExistingServer: !process.env.CI,
     timeout: 120 * 1000,
+    /* The server reports every request on stderr; on CI that buries the test names. */
+    stderr: process.env.CI ? 'ignore' : 'pipe',
   },
 });
