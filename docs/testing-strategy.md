@@ -162,7 +162,9 @@ The `e2e` jobs run on a fixed Ubuntu version (`ubuntu-24.04`), not `ubuntu-lates
 - **Gimli's trace check:** run `/gimli:setup --ci-systems linux,macos,windows`. Do not edit `ci.yml` by hand.
 - **Unit tests and Playwright:** add the systems to the jobs in `test.yml`. The visual regression tests have baselines for Linux and Windows, not for macOS.
 
-**Time budget.** GitHub ends an `e2e` job after 30 minutes, without a report. Playwright therefore stops by itself after 25 minutes (`globalTimeout` in `playwright.config.cjs`), and the report of the tests that did run is still uploaded. The job log names each test while it runs. A normal run takes 8 to 15 minutes. When it comes near the budget, split the browser over several jobs with Playwright's `--shard`.
+**Time budget.** GitHub ends an `e2e` job after 30 minutes, without a report. Playwright therefore stops by itself after 25 minutes (`globalTimeout` in `playwright.config.cjs`), and the report of the tests that did run is still uploaded. The job log names each test while it runs. A normal run takes about 4 minutes in Chromium and 8 to 11 in WebKit. When it comes near the budget, split the browser over several jobs with Playwright's `--shard`.
+
+**Workers.** CI runs two tests at a time (`workers` in `playwright.config.cjs`). Measured in #48, for the whole job: Chromium took 6 minutes with one worker and 4 with two; WebKit took 12 with one and 8, 9 and 11 with two. GitHub's machines differ in speed, so compare several runs before you change it.
 
 `forbidOnly: !!process.env.CI` is set, so a `.only` slipping into a spec fails CI.
 
