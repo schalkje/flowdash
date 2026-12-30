@@ -22,6 +22,8 @@ export class Dashboard {
       set: (value) => {
         if (!this._isInitialized) {
           this._data = value || {};
+          // As written, before the defaults are merged in, for the freshness check
+          this._writtenSettings = this._data.settings;
           return;
         }
         this.setData(value);
@@ -229,12 +231,12 @@ export class Dashboard {
     // fingerprint embedded at generation time no longer matches the current
     // node/edge/settings inputs, the baked positions are stale and would
     // produce a wrong layout. Warn and fall back to cold load.
-    const result = validatePrerenderFreshness(this.data);
+    const result = validatePrerenderFreshness(this.data, this._writtenSettings);
     if (!result.ok) {
       // Once-per-load warning. Hard-fail behind a setting can be added later
       // (e.g. settings.prerenderStrict === true).
       console.warn(
-        `flowdash: prerender data is stale and will not be used (fingerprint ${result.actual} vs expected ${result.expected}). Regenerate the prerender JSON to silence this warning.`,
+        `flowdash: prerender data is stale and will not be used (fingerprint ${result.actual} vs expected ${result.expected}). Generate the prerender JSON again from its source data to silence this warning.`,
       );
       return false;
     }
@@ -255,6 +257,24 @@ export class Dashboard {
         return true;
       }
     }
+    return false;
+  }
+
+  /**
+   * Decide whether the drawing that follows uses the pre-render data. If not,
+   * remove it: nodes apply whatever pre-render data they find, and would keep
+   * skipping their layout.
+   * @returns {boolean} True if the pre-render data will be used
+   */
+  preparePrerenderData() {
+    if (this.hasPrerenderData()) return true;
+
+    for (const node of this._collectNodeDataRecursive(this.data.nodes)) {
+      delete node.prerender;
+    }
+    this.data.edges?.forEach((edge) => {
+      delete edge.prerender;
+    });
     return false;
   }
 
@@ -627,6 +647,7 @@ export class Dashboard {
     const userSettings =
       newDashboardData && newDashboardData.settings ? newDashboardData.settings : {};
     this._data = newDashboardData || {};
+    this._writtenSettings = userSettings;
     this._data.settings = ConfigManager.mergeWithDefaults(userSettings);
     try {
       const fallbackRatio = this.main && this.main.divRatio ? this.main.divRatio : 16 / 9;
@@ -640,8 +661,10 @@ export class Dashboard {
     }
 
     this.main.container = this.createContainer(this.main, 'dashboard');
+    const hasPrerenderData = this.preparePrerenderData();
     await this.createDashboard(this.data, this.main.container);
     this.main.root = this._dashboardRoot;
+    if (hasPrerenderData) this.clearPrerenderData();
 
     this.main.root.onClick = (node, event) => this.selectNode(node, event);
     this.main.root.onDblClick = (node, event) => this.handleNodeDblClick(node, event);
@@ -793,7 +816,7 @@ export class Dashboard {
     };
 
     // Check for pre-render data
-    const hasPrerenderData = this.hasPrerenderData();
+    const hasPrerenderData = this.preparePrerenderData();
 
     if (hasPrerenderData) {
       this._debugLog('📊 Pre-render data detected - using fast-path initialization');
@@ -3290,6 +3313,20 @@ export function setDashboardProperty(dashboardObject, propertyPath, value) {
 export async function generatePrerenderData(dashboardData, containerSelector = '#prerender-temp') {
   console.log('🎨 Starting pre-render data generation...');
 
+  // Sizes that exist only in `prerender` are not used, so say it when a size
+  // that the source set may be lost
+  const mayLoseSize = (nodes) =>
+    (nodes || []).some(
+      (node) =>
+        (node.prerender && node.width === undefined && node.height === undefined) ||
+        mayLoseSize(node.children),
+    );
+  if (mayLoseSize(dashboardData.nodes)) {
+    console.warn(
+      'flowdash: generating from data that is already pre-rendered. If it was made with version 1.6.1 or earlier, widths and heights that its source sets on nodes are lost. Generate from the source data instead.',
+    );
+  }
+
   // Create temporary container if it doesn't exist
   let container = document.querySelector(containerSelector);
   if (!container) {
@@ -3319,6 +3356,8 @@ export async function generatePrerenderData(dashboardData, containerSelector = '
 
     const tempData = {
       ...dashboardData,
+      nodes: copyNodesForDrawing(dashboardData.nodes),
+      edges: JSON.parse(JSON.stringify(dashboardData.edges || [])),
       settings: tempSettings,
     };
 
@@ -3392,6 +3431,24 @@ export async function generatePrerenderData(dashboardData, containerSelector = '
 }
 
 /**
+ * Copy the source data for drawing. Drawing changes the data: it fills in a
+ * size on every node. So the copy notes on each node which sizes the source
+ * sets itself, in `_ownSize`, which stays with the node when drawing copies it.
+ * @param {Array} nodes - Source nodes
+ * @returns {Array} Copied nodes
+ */
+function copyNodesForDrawing(nodes) {
+  const noteOwnSize = (node) => {
+    const { width, height } = node;
+    node._ownSize = { width, height };
+    (node.children || []).forEach(noteOwnSize);
+  };
+  const copy = JSON.parse(JSON.stringify(nodes || []));
+  copy.forEach(noteOwnSize);
+  return copy;
+}
+
+/**
  * Extract node positions from the rendered tree
  * @param {Object} rootNode - The root node from the dashboard
  * @returns {Array} Enhanced nodes with pre-render data
@@ -3430,12 +3487,24 @@ function extractNodePositionsFromTree(rootNode) {
     const enhanced = {};
 
     // 1. Copy basic properties (id, type, label, etc.) - everything except special properties
-    const excludeProps = ['width', 'height', 'expandedSize', 'layout', 'prerender', 'children'];
+    const excludeProps = [
+      'width',
+      'height',
+      '_ownSize',
+      'expandedSize',
+      'layout',
+      'prerender',
+      'children',
+    ];
     for (const key in nodeData) {
       if (!excludeProps.includes(key)) {
         enhanced[key] = nodeData[key];
       }
     }
+    // Sizes of the source data stay on the node, for when the pre-render data is not used
+    const { width, height } = nodeData._ownSize || {};
+    if (width !== undefined) enhanced.width = width;
+    if (height !== undefined) enhanced.height = height;
 
     // 2. Add pre-render data BEFORE children
     if (typeof renderNode.x === 'number' && typeof renderNode.y === 'number') {
