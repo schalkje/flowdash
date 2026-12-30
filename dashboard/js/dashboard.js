@@ -22,6 +22,8 @@ export class Dashboard {
       set: (value) => {
         if (!this._isInitialized) {
           this._data = value || {};
+          // As written, before the defaults are merged in, for the freshness check
+          this._writtenSettings = this._data.settings;
           return;
         }
         this.setData(value);
@@ -30,8 +32,6 @@ export class Dashboard {
     });
     this.data = dashboardData;
 
-    // The settings before the defaults are merged in, for the freshness check
-    this._writtenSettings = this.data.settings;
     this.data.settings = ConfigManager.mergeWithDefaults(this.data.settings);
 
     // Pre-render state tracking
@@ -3312,6 +3312,20 @@ export function setDashboardProperty(dashboardObject, propertyPath, value) {
  */
 export async function generatePrerenderData(dashboardData, containerSelector = '#prerender-temp') {
   console.log('🎨 Starting pre-render data generation...');
+
+  // Sizes that exist only in `prerender` are not used, so say it when a size
+  // that the source set may be lost
+  const mayLoseSize = (nodes) =>
+    (nodes || []).some(
+      (node) =>
+        (node.prerender && node.width === undefined && node.height === undefined) ||
+        mayLoseSize(node.children),
+    );
+  if (mayLoseSize(dashboardData.nodes)) {
+    console.warn(
+      'flowdash: generating from data that is already pre-rendered. If it was made with version 1.6.1 or earlier, widths and heights that its source sets on nodes are lost. Generate from the source data instead.',
+    );
+  }
 
   // Create temporary container if it doesn't exist
   let container = document.querySelector(containerSelector);
