@@ -11,12 +11,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# Windows only for now; "CI" in docs/testing-strategy.md says how to bring
-# Ubuntu back.
 jobs:
   unit:
     name: Unit tests (Vitest)
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 10
 
     steps:
@@ -49,7 +47,10 @@ jobs:
 
   e2e:
     name: Playwright (${{ matrix.project }})
-    runs-on: windows-latest
+    # Fixed on purpose: each Playwright version supports only certain Ubuntu
+    # versions. Before raising this, check that the Playwright version in
+    # package-lock.json supports the new one.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
