@@ -147,6 +147,8 @@ npx playwright test tests/visual-regression.spec.js --update-snapshots
 | `e2e` (chromium) | `npx playwright test --project=chromium`. Includes perf and visual regression specs. Uploads HTML report and failure artifacts. |
 | `e2e` (webkit)   | Same, on WebKit. Visual + perf are skipped via `test.skip`.                                                                     |
 
+The `e2e` jobs run on a fixed Ubuntu version (`ubuntu-24.04`), not `ubuntu-latest`. Each Playwright version installs browsers only on the Ubuntu versions it supports, so a new `ubuntu-latest` can stop both jobs before any test runs. Before raising the Ubuntu version, check that the Playwright version in `package-lock.json` supports it. A different Ubuntu version can also change font rendering, so review the `*-linux.png` baselines at the same time.
+
 `forbidOnly: !!process.env.CI` is set, so a `.only` slipping into a spec fails CI.
 
 ## Anti-patterns to avoid
