@@ -13,30 +13,6 @@ export class Minimap {
     this.targetWidthPx = 240;
     this.targetHeightPx = 160;
 
-    // CRITICAL FIX: Clean up any existing zoom-cockpit elements that might be left behind
-    try {
-      if (typeof document !== 'undefined') {
-        // Remove any orphaned zoom-cockpit elements from the DOM
-        const existingCockpits = document.querySelectorAll('.zoom-cockpit');
-        existingCockpits.forEach((cockpit) => {
-          if (
-            cockpit.parentElement &&
-            cockpit.parentElement.classList.contains('zoom-overlay-host')
-          ) {
-            cockpit.remove();
-          }
-        });
-
-        // Remove empty overlay hosts
-        const emptyOverlayHosts = document.querySelectorAll('.zoom-overlay-host');
-        emptyOverlayHosts.forEach((host) => {
-          if (host.children.length === 0) {
-            host.remove();
-          }
-        });
-      }
-    } catch {}
-
     // UI Elements
     this.cockpit = null;
     this.overlay = null;
@@ -70,26 +46,7 @@ export class Minimap {
     // State management
     this.state = { showTimer: null, hideTimer: null, interacting: false, wheelTimer: null };
 
-    // CRITICAL FIX: Track initialization state to prevent duplicates
     this._isInitialized = false;
-
-    // CRITICAL FIX: Set up periodic duplicate detection and cleanup
-    this._duplicateCheckInterval = null;
-    this._setupDuplicateDetection();
-  }
-
-  /**
-   * Set up periodic duplicate detection to catch any runtime duplications
-   */
-  _setupDuplicateDetection() {
-    try {
-      if (typeof window !== 'undefined') {
-        // Check every 5 seconds for duplicates
-        this._duplicateCheckInterval = setInterval(() => {
-          this.removeDuplicates();
-        }, 5000);
-      }
-    } catch {}
   }
 
   getActiveThemeName() {
@@ -179,25 +136,21 @@ export class Minimap {
     this.updateViewport(transform);
   }
 
-  /**
-   * Check for and remove any duplicate zoom-cockpit elements
-   * This is a safety measure to prevent the duplication issue
-   */
+  /** Clean up only after the dashboard has mounted its SVG. */
   removeDuplicates() {
-    try {
-      if (typeof document !== 'undefined') {
-        const allCockpits = document.querySelectorAll('.zoom-cockpit');
-        if (allCockpits.length > 1) {
-          console.warn(`Found ${allCockpits.length} zoom-cockpit elements, removing duplicates`);
+    const container = this.dashboard.main.svg?.node()?.parentElement;
+    if (!container) return;
 
-          // Keep only the first one (which should be the current one)
-          for (let i = 1; i < allCockpits.length; i++) {
-            allCockpits[i].remove();
-          }
-        }
-      }
-    } catch (e) {
-      console.warn('Error removing duplicate elements:', e);
+    // Older dashboards put the cockpit directly beside the SVG. Keep nested dashboards intact.
+    const current = this.cockpit?.node();
+    const cockpits = container.querySelectorAll(
+      ':scope > .zoom-cockpit, :scope > .zoom-overlay-host > .zoom-cockpit',
+    );
+    for (const cockpit of cockpits) {
+      if (cockpit !== current) cockpit.remove();
+    }
+    for (const host of container.querySelectorAll(':scope > .zoom-overlay-host')) {
+      if (!host.children.length) host.remove();
     }
   }
 
@@ -215,10 +168,11 @@ export class Minimap {
    */
   safeInitialize() {
     if (this.isProperlyInitialized()) {
-      return; // Already properly initialized
+      // setData replaces the graph while reusing the existing minimap.
+      this.update();
+      return;
     }
 
-    // CRITICAL FIX: Remove any duplicates before initialization
     this.removeDuplicates();
 
     // If partially initialized, clean up first
@@ -285,13 +239,12 @@ export class Minimap {
     } catch {}
 
     // Create or reuse an overlay host that fills the content box (inside padding)
-    let overlayHost = d3.select(graphContainer).select('.zoom-overlay-host');
+    let overlayHost = d3.select(graphContainer).select(':scope > .zoom-overlay-host');
     if (overlayHost.empty()) {
       overlayHost = d3.select(graphContainer).append('div').attr('class', 'zoom-overlay-host');
     }
 
-    // CRITICAL FIX: Remove any existing zoom-cockpit elements to prevent duplication
-    overlayHost.selectAll('.zoom-cockpit').remove();
+    overlayHost.selectAll(':scope > .zoom-cockpit').remove();
 
     // Size and place host to account for container padding
     try {
@@ -1059,8 +1012,7 @@ export class Minimap {
       if (this.grayGroup) this.grayGroup.selectAll('*').remove();
       if (this.colorGroup) this.colorGroup.selectAll('*').remove();
     } else {
-      const minimap = d3.select('.minimap');
-      minimap.selectAll('*').remove();
+      this.svg.select('.minimap').selectAll('*').remove();
     }
 
     // Create simplified rectangles for each node
@@ -1102,8 +1054,7 @@ export class Minimap {
       drawRects(this.grayGroup);
       drawRects(this.colorGroup);
     } else {
-      const minimap = d3.select('.minimap');
-      drawRects(minimap);
+      drawRects(this.svg.select('.minimap'));
     }
   }
 
@@ -1122,7 +1073,7 @@ export class Minimap {
       this.container = this.grayGroup; // keep a reference for compatibility
     } else {
       const clone = sourceNode ? sourceNode.cloneNode(true) : null;
-      const minimap = d3.select('.minimap');
+      const minimap = this.svg.select('.minimap');
       minimap.selectAll('*').remove();
       if (clone) minimap.node().appendChild(clone);
       this.container = d3.select(clone);
@@ -1265,12 +1216,6 @@ export class Minimap {
         clearTimeout(this.state.wheelTimer);
         this.state.wheelTimer = null;
       }
-
-      // CRITICAL FIX: Clean up duplicate detection interval
-      if (this._duplicateCheckInterval) {
-        clearInterval(this._duplicateCheckInterval);
-        this._duplicateCheckInterval = null;
-      }
     } catch {}
 
     try {
@@ -1284,7 +1229,7 @@ export class Minimap {
 
       // CRITICAL FIX: Also remove any other zoom-cockpit elements that might exist
       if (this.overlayHost) {
-        this.overlayHost.selectAll('.zoom-cockpit').remove();
+        this.overlayHost.selectAll(':scope > .zoom-cockpit').remove();
 
         // If overlay host is empty, remove it too to prevent accumulation
         if (this.overlayHost.selectAll('*').empty()) {
