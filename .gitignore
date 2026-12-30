@@ -92,3 +92,4 @@ node_modules/d3-path/src/path.js
 node_modules/d3-time-format/LICENSE
 node_modules/d3-time-format/package.json
 node_modules/d3-time-format/README.md
+.claude/worktrees/
