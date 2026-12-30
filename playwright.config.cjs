@@ -21,7 +21,7 @@ module.exports = defineConfig({
   workers: process.env.CI ? 1 : undefined,
   /* On CI, stop before the 30-minute limit of the job in test.yml. When GitHub
    * ends the job instead, no report is written. */
-  globalTimeout: process.env.CI ? 60 * 1000 : 0,
+  globalTimeout: process.env.CI ? 25 * 60 * 1000 : 0,
   /* On CI, also name each test in the job log while it runs.
    * See https://playwright.dev/docs/test-reporters */
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'html',
