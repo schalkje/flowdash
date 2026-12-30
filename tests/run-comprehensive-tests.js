@@ -2,10 +2,10 @@
 
 /**
  * Comprehensive Test Runner for LaneNodes and ColumnsNodes
- * 
+ *
  * This script runs the comprehensive test suites for both node types,
  * testing positioning, sizing, collapsing, and expanding functionality.
- * 
+ *
  * Usage:
  *   node tests/run-comprehensive-tests.js
  *   npm run test:comprehensive
@@ -17,32 +17,29 @@ import path from 'path';
 // Test configuration
 const testConfig = {
   // Test files to run
-  testFiles: [
-    'tests/lane-nodes-comprehensive.spec.js',
-    'tests/columns-nodes-comprehensive.spec.js'
-  ],
-  
+  testFiles: ['tests/lane-nodes.spec.js', 'tests/columns-nodes-comprehensive.spec.js'],
+
   // Playwright options
   playwrightOptions: {
-    workers: 1,           // Run tests sequentially for stability
-    timeout: 60000,       // 60 second timeout per test
-    retries: 1,           // Retry failed tests once
-    reporter: 'list'      // Use list reporter for clear output
+    workers: 1, // Run tests sequentially for stability
+    timeout: 60000, // 60 second timeout per test
+    retries: 1, // Retry failed tests once
+    reporter: 'list', // Use list reporter for clear output
   },
-  
+
   // Test categories
   testCategories: {
     lane: {
       name: 'LaneNode Tests',
       description: 'Vertical stacking container tests',
-      testCount: 15
+      testCount: 15,
     },
     columns: {
-      name: 'ColumnsNode Tests', 
+      name: 'ColumnsNode Tests',
       description: 'Horizontal row container tests',
-      testCount: 18
-    }
-  }
+      testCount: 18,
+    },
+  },
 };
 
 // ANSI color codes for output
@@ -54,7 +51,7 @@ const colors = {
   yellow: '\x1b[33m',
   blue: '\x1b[34m',
   magenta: '\x1b[35m',
-  cyan: '\x1b[36m'
+  cyan: '\x1b[36m',
 };
 
 // Utility functions
@@ -78,7 +75,7 @@ function logTestResult(testName, passed, details = '') {
   const status = passed ? 'PASS' : 'FAIL';
   const color = passed ? 'green' : 'red';
   const icon = passed ? '✓' : '✗';
-  
+
   log(`  ${icon} ${testName}: ${status}`, color);
   if (details) {
     log(`    ${details}`, 'yellow');
@@ -91,32 +88,32 @@ function runPlaywrightTests(testFile, options = {}) {
     workers: 1,
     timeout: 60000,
     retries: 1,
-    reporter: 'list'
+    reporter: 'list',
   };
-  
+
   const mergedOptions = { ...defaultOptions, ...options };
-  
+
   const args = [
     'test',
     testFile,
     `--workers=${mergedOptions.workers}`,
     `--timeout=${mergedOptions.timeout}`,
     `--retries=${mergedOptions.retries}`,
-    `--reporter=${mergedOptions.reporter}`
+    `--reporter=${mergedOptions.reporter}`,
   ];
-  
+
   try {
     log(`Running: npx playwright ${args.join(' ')}`, 'blue');
     const result = execSync(`npx playwright ${args.join(' ')}`, {
       encoding: 'utf8',
-      stdio: 'pipe'
+      stdio: 'pipe',
     });
     return { success: true, output: result };
   } catch (error) {
-    return { 
-      success: false, 
+    return {
+      success: false,
       output: error.stdout || error.message,
-      error: error
+      error: error,
     };
   }
 }
@@ -127,12 +124,12 @@ function parseTestResults(output) {
     passed: 0,
     failed: 0,
     skipped: 0,
-    duration: 0
+    duration: 0,
   };
-  
+
   // Parse test results from Playwright output
   const lines = output.split('\n');
-  
+
   for (const line of lines) {
     if (line.includes('✓')) {
       results.passed++;
@@ -144,7 +141,7 @@ function parseTestResults(output) {
       results.skipped++;
       results.total++;
     }
-    
+
     // Extract duration if available
     if (line.includes('Duration:')) {
       const match = line.match(/Duration:\s*(\d+\.?\d*)s/);
@@ -153,33 +150,35 @@ function parseTestResults(output) {
       }
     }
   }
-  
+
   return results;
 }
 
 // Main test execution
 async function runComprehensiveTests() {
   logHeader('Comprehensive Node Testing Suite');
-  log('Testing LaneNodes and ColumnsNodes for positioning, sizing, collapsing, and expanding functionality.\n');
-  
+  log(
+    'Testing LaneNodes and ColumnsNodes for positioning, sizing, collapsing, and expanding functionality.\n',
+  );
+
   const overallResults = {
     total: 0,
     passed: 0,
     failed: 0,
     skipped: 0,
-    duration: 0
+    duration: 0,
   };
-  
+
   // Run LaneNode tests
   logSection('Running LaneNode Comprehensive Tests');
   log(`Testing ${testConfig.testCategories.lane.description}`);
-  
+
   const laneResults = runPlaywrightTests(testConfig.testFiles[0]);
-  
+
   if (laneResults.success) {
     const parsed = parseTestResults(laneResults.output);
     logTestResult('LaneNode Tests', true, `${parsed.passed}/${parsed.total} tests passed`);
-    
+
     // Update overall results
     overallResults.total += parsed.total;
     overallResults.passed += parsed.passed;
@@ -190,17 +189,17 @@ async function runComprehensiveTests() {
     logTestResult('LaneNode Tests', false, 'Test execution failed');
     overallResults.failed++;
   }
-  
+
   // Run ColumnsNode tests
   logSection('Running ColumnsNode Comprehensive Tests');
   log(`Testing ${testConfig.testCategories.columns.description}`);
-  
+
   const columnsResults = runPlaywrightTests(testConfig.testFiles[1]);
-  
+
   if (columnsResults.success) {
     const parsed = parseTestResults(columnsResults.output);
     logTestResult('ColumnsNode Tests', true, `${parsed.passed}/${parsed.total} tests passed`);
-    
+
     // Update overall results
     overallResults.total += parsed.total;
     overallResults.passed += parsed.passed;
@@ -211,7 +210,7 @@ async function runComprehensiveTests() {
     logTestResult('ColumnsNode Tests', false, 'Test execution failed');
     overallResults.failed++;
   }
-  
+
   // Summary
   logSection('Test Summary');
   log(`Total Tests: ${overallResults.total}`, 'bright');
@@ -219,20 +218,20 @@ async function runComprehensiveTests() {
   log(`Failed: ${overallResults.failed}`, overallResults.failed > 0 ? 'red' : 'green');
   log(`Skipped: ${overallResults.skipped}`, overallResults.skipped > 0 ? 'yellow' : 'reset');
   log(`Duration: ${overallResults.duration.toFixed(2)}s`, 'blue');
-  
+
   // Success/failure determination
   const success = overallResults.failed === 0;
   const status = success ? 'SUCCESS' : 'FAILURE';
   const statusColor = success ? 'green' : 'red';
-  
+
   log(`\nOverall Status: ${status}`, statusColor);
-  
+
   if (success) {
     log('\n🎉 All tests passed! The LaneNodes and ColumnsNodes are working correctly.', 'green');
   } else {
     log('\n❌ Some tests failed. Please review the output above for details.', 'red');
   }
-  
+
   return success;
 }
 
@@ -240,18 +239,18 @@ async function runComprehensiveTests() {
 function showHelp() {
   logHeader('Comprehensive Test Runner Help');
   log('Usage: node tests/run-comprehensive-tests.js [options]\n');
-  
+
   log('Options:', 'cyan');
   log('  --help, -h     Show this help message');
   log('  --verbose, -v  Enable verbose output');
   log('  --quick, -q    Run with reduced timeouts for faster execution');
   log('  --debug, -d    Enable debug mode with additional logging\n');
-  
+
   log('Examples:', 'cyan');
   log('  node tests/run-comprehensive-tests.js');
   log('  node tests/run-comprehensive-tests.js --verbose');
   log('  node tests/run-comprehensive-tests.js --quick\n');
-  
+
   log('Test Coverage:', 'cyan');
   log('  • Basic rendering and positioning');
   log('  • Child node arrangement and spacing');
@@ -269,9 +268,9 @@ function parseArgs() {
     help: false,
     verbose: false,
     quick: false,
-    debug: false
+    debug: false,
   };
-  
+
   for (const arg of args) {
     switch (arg) {
       case '--help':
@@ -296,30 +295,30 @@ function parseArgs() {
         process.exit(1);
     }
   }
-  
+
   return options;
 }
 
 // Main execution
 async function main() {
   const options = parseArgs();
-  
+
   if (options.help) {
     showHelp();
     return;
   }
-  
+
   if (options.quick) {
     testConfig.playwrightOptions.timeout = 30000; // Reduce timeout to 30s
     log('Quick mode enabled - reduced timeouts', 'yellow');
   }
-  
+
   if (options.debug) {
     log('Debug mode enabled', 'yellow');
     // Enable additional logging
     process.env.DEBUG = 'playwright:*';
   }
-  
+
   try {
     const success = await runComprehensiveTests();
     process.exit(success ? 0 : 1);
@@ -348,8 +347,4 @@ if (currentFileUrl === expectedFileUrl) {
   }
 }
 
-export {
-  runComprehensiveTests,
-  runPlaywrightTests,
-  parseTestResults
-};
+export { runComprehensiveTests, runPlaywrightTests, parseTestResults };
