@@ -17,10 +17,11 @@
 import { ConfigManager, DEFAULT_SETTINGS } from './configManager.js';
 
 // Each with its default: a default means the same layout whether it is written
-// out or left out, so it must not change the outcome of the check.
+// out or left out, so it must not change the outcome of the check. Copied,
+// because merged settings share these objects and may be changed in place.
 const LAYOUT_DEFAULTS = {
-  nodeSpacing: DEFAULT_SETTINGS.nodeSpacing,
-  containerMargin: DEFAULT_SETTINGS.containerMargin,
+  nodeSpacing: { ...DEFAULT_SETTINGS.nodeSpacing },
+  containerMargin: { ...DEFAULT_SETTINGS.containerMargin },
   layoutMechanism: 'force',
   horizontal: false,
 };
