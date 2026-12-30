@@ -14,12 +14,16 @@
 // therefore do NOT invalidate prerender data — keep the subset small and
 // defensible.
 
-const LAYOUT_AFFECTING_SETTINGS = [
-  'nodeSpacing',
-  'containerMargin',
-  'layoutMechanism',
-  'horizontal',
-];
+import { ConfigManager, DEFAULT_SETTINGS } from './configManager.js';
+
+// Each with its default: a default means the same layout whether it is written
+// out or left out, so it must not change the outcome of the check.
+const LAYOUT_DEFAULTS = {
+  nodeSpacing: DEFAULT_SETTINGS.nodeSpacing,
+  containerMargin: DEFAULT_SETTINGS.containerMargin,
+  layoutMechanism: 'force',
+  horizontal: false,
+};
 
 /**
  * Walk the node tree and collect ids in deterministic (depth-first) order.
@@ -54,19 +58,60 @@ function fnv1aHex(str) {
   return (h >>> 0).toString(16).padStart(8, '0');
 }
 
-function pickLayoutSettings(settings) {
-  if (!settings || typeof settings !== 'object') return {};
+/**
+ * Leave out every value that equals its default.
+ * @returns {*} what is left, or undefined when nothing is
+ */
+function withoutDefaults(value, defaults) {
+  if (!isPlainObject(value) || !isPlainObject(defaults)) {
+    return value === defaults ? undefined : value;
+  }
   const out = {};
-  for (const key of LAYOUT_AFFECTING_SETTINGS) {
-    if (key in settings) out[key] = settings[key];
+  for (const key of Object.keys(value)) {
+    const rest = withoutDefaults(value[key], defaults[key]);
+    if (rest !== undefined) out[key] = rest;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function isPlainObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/** The layout-affecting settings that differ from their default. */
+function pickLayoutSettings(settings) {
+  const out = {};
+  for (const [key, defaults] of Object.entries(LAYOUT_DEFAULTS)) {
+    const rest = withoutDefaults(settings?.[key], defaults);
+    if (rest !== undefined) out[key] = rest;
   }
   return out;
 }
 
 /**
+ * Every way the same layout settings may have been written in a file made
+ * before fingerprints left out the defaults: each setting either without its
+ * defaults, or complete.
+ */
+function layoutSettingsAsWritten(settings) {
+  const short = pickLayoutSettings(settings);
+  let forms = [{}];
+  for (const [key, defaults] of Object.entries(LAYOUT_DEFAULTS)) {
+    const value = settings?.[key] === undefined ? defaults : settings[key];
+    const full = isPlainObject(value) ? ConfigManager.deepMerge(defaults, value) : value;
+    forms = forms.flatMap((form) => [
+      key in short ? { ...form, [key]: short[key] } : form,
+      { ...form, [key]: full },
+    ]);
+  }
+  return forms;
+}
+
+/**
  * Compute a fingerprint over the inputs that would invalidate prerender data:
  * the set of node IDs, the set of edge IDs (or source/target pairs if no
- * edge.id is present), and the layout-affecting settings subset.
+ * edge.id is present), and the layout-affecting settings that differ from
+ * their default.
  *
  * The fingerprint is order-stable and small (8 hex chars).
  *
@@ -75,13 +120,16 @@ function pickLayoutSettings(settings) {
  */
 export function computeFingerprint(data) {
   if (!data) return fnv1aHex('');
+  return fingerprintWith(data, pickLayoutSettings(data.settings));
+}
+
+function fingerprintWith(data, layout) {
   const nodeIds = collectNodeIds(data.nodes || [])
     .slice()
     .sort();
   const edgeKeys = (data.edges || [])
     .map((e) => (e && e.id !== undefined ? `e:${e.id}` : `${e?.source}->${e?.target}`))
     .sort();
-  const layout = pickLayoutSettings(data.settings);
   const canonical = JSON.stringify({ nodeIds, edgeKeys, layout });
   return fnv1aHex(canonical);
 }
@@ -91,6 +139,9 @@ export function computeFingerprint(data) {
  *
  * Returns { ok, reason }. `ok === false` means the prerender data is stale
  * and should not be used; the caller should fall back to a cold load.
+ *
+ * Files made before fingerprints left out the defaults stay valid: a
+ * fingerprint over the same settings with defaults written out is accepted.
  *
  * If no fingerprint is embedded (older prerender JSONs), returns
  * { ok: true, reason: 'no-fingerprint' } so we stay backward-compatible —
@@ -106,5 +157,10 @@ export function validatePrerenderFreshness(data) {
   if (!expected) return { ok: true, reason: 'no-fingerprint' };
   const actual = computeFingerprint(data);
   if (actual === expected) return { ok: true, reason: 'match', expected, actual };
+  for (const layout of layoutSettingsAsWritten(data.settings)) {
+    if (fingerprintWith(data, layout) === expected) {
+      return { ok: true, reason: 'match', expected, actual };
+    }
+  }
   return { ok: false, reason: 'mismatch', expected, actual };
 }
