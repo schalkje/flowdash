@@ -149,11 +149,11 @@ npx playwright test tests/visual-regression.spec.js --update-snapshots
 
 [`/.github/workflows/test.yml`](../.github/workflows/test.yml) runs three jobs on every push and PR to `main`:
 
-| Job              | What                                                                                                                            |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `unit`           | `npm run test:coverage` from `/dashboard`. Uploads coverage.                                                                    |
-| `e2e` (chromium) | `npx playwright test --project=chromium`. Includes perf and visual regression specs. Uploads HTML report and failure artifacts. |
-| `e2e` (webkit)   | Same, on WebKit. Visual + perf are skipped via `test.skip`.                                                                     |
+| Job              | What                                                                                                                                                  |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `unit`           | `npm run test:coverage` from `/dashboard`. Uploads coverage.                                                                                          |
+| `e2e` (chromium) | `npx playwright test --project=chromium`. Includes the visual regression specs, not the performance specs. Uploads HTML report and failure artifacts. |
+| `e2e` (webkit)   | Same, on WebKit. The visual regression specs are skipped via `test.skip`.                                                                             |
 
 The `e2e` jobs run on a fixed Ubuntu version (`ubuntu-24.04`), not `ubuntu-latest`. Each Playwright version installs browsers only on the Ubuntu versions it supports, so a new `ubuntu-latest` can stop both jobs before any test runs. Before raising the Ubuntu version, check that the Playwright version in `package-lock.json` supports it. A different Ubuntu version can also change font rendering, so review the `*-linux.png` baselines at the same time.
 
@@ -162,7 +162,7 @@ The `e2e` jobs run on a fixed Ubuntu version (`ubuntu-24.04`), not `ubuntu-lates
 - **Gimli's trace check:** run `/gimli:setup --ci-systems linux,macos,windows`. Do not edit `ci.yml` by hand.
 - **Unit tests and Playwright:** add the systems to the jobs in `test.yml`. The visual regression tests have baselines for Linux and Windows, not for macOS.
 
-Both Playwright jobs pass since #23. Until #19, about the 30-minute job limit, is closed too, [`CLAUDE.md`](../CLAUDE.md), section "Conventions", says when a pull request may merge while they are red.
+**Time budget.** GitHub ends an `e2e` job after 30 minutes, without a report. Playwright therefore stops by itself after 25 minutes (`globalTimeout` in `playwright.config.cjs`), and the report of the tests that did run is still uploaded. The job log names each test while it runs. A normal run takes 8 to 15 minutes. When it comes near the budget, split the browser over several jobs with Playwright's `--shard`.
 
 `forbidOnly: !!process.env.CI` is set, so a `.only` slipping into a spec fails CI.
 

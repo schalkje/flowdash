@@ -19,8 +19,12 @@ module.exports = defineConfig({
   retries: process.env.CI ? 2 : 0,
   /* Opt out of parallel tests on CI. */
   workers: process.env.CI ? 1 : undefined,
-  /* Reporter to use. See https://playwright.dev/docs/test-reporters */
-  reporter: 'html',
+  /* On CI, stop before the 30-minute limit of the job in test.yml. When GitHub
+   * ends the job instead, no report is written. */
+  globalTimeout: process.env.CI ? 25 * 60 * 1000 : 0,
+  /* On CI, also name each test in the job log while it runs.
+   * See https://playwright.dev/docs/test-reporters */
+  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'html',
   /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
   use: {
     /* Base URL to use in actions like `await page.goto('/')`. */
@@ -90,5 +94,7 @@ module.exports = defineConfig({
     url: 'http://localhost:8000',
     reuseExistingServer: !process.env.CI,
     timeout: 120 * 1000,
+    /* The server reports every request on stderr; on CI that buries the test names. */
+    stderr: process.env.CI ? 'ignore' : 'pipe',
   },
 });
