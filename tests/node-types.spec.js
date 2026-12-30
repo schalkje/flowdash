@@ -2,7 +2,15 @@
 // are covered by rectangular-, adapter-, foundation-, mart-, lane- and
 // columns-nodes*.spec.js.
 import { test, expect } from '@playwright/test';
-import { boxOf, expectInside, nodeById, openDemo, settled, zoomButton } from './helpers/canvas.js';
+import {
+  boxOf,
+  expectInside,
+  labelBoxOf,
+  nodeById,
+  openDemo,
+  settled,
+  zoomButton,
+} from './helpers/canvas.js';
 import { baselineData, loadDashboard } from './helpers/api-hooks.js';
 
 test.describe('Circle nodes', () => {
@@ -28,9 +36,9 @@ test.describe('Circle nodes', () => {
       'The label starts at the centre: https://github.com/schalkje/flowdash/issues/38',
     );
     const node = nodeById(page, 'node1');
-    const shape = await node.locator('circle.shape').boundingBox();
-    const label = await node.locator('text').boundingBox();
-    expect(Math.abs(label.x + label.width / 2 - (shape.x + shape.width / 2))).toBeLessThan(2);
+    const shape = await boxOf(node);
+    const label = await labelBoxOf(node);
+    expect(Math.abs(label.centerX - shape.centerX)).toBeLessThan(2);
   });
 });
 

@@ -62,12 +62,14 @@ export async function settled(page) {
  * between the shape and the dashboard applied, so boxes of nodes at different
  * depths can be compared. The `x` and `y` attributes of a shape cannot: they
  * are relative to the node itself. Zoom level and borders have no effect.
+ * `part` selects another element of the node, such as its label.
  */
-export async function boxOf(node) {
-  return node.evaluate((g) => {
-    const shape = g.querySelector(
-      ':scope > .shape, :scope > g.zone-container > rect.container-shape',
-    );
+export async function boxOf(
+  node,
+  part = ':scope > .shape, :scope > g.zone-container > rect.container-shape',
+) {
+  return node.evaluate((g, selector) => {
+    const shape = g.querySelector(selector);
     const root = g.closest('g.dashboard');
     const bbox = shape.getBBox();
     const m = root.getScreenCTM().inverse().multiply(shape.getScreenCTM());
@@ -85,12 +87,15 @@ export async function boxOf(node) {
       centerX: x + width / 2,
       centerY: y + height / 2,
     };
-  });
+  }, part);
 }
+
+/** The box of the label of a rectangular or circle node, as `boxOf`. */
+export const labelBoxOf = (node) => boxOf(node, ':scope > text');
 
 /** The boxes of every node the locator finds, in document order. */
 export async function boxesOf(nodes) {
-  return Promise.all((await nodes.all()).map(boxOf));
+  return Promise.all((await nodes.all()).map((node) => boxOf(node)));
 }
 
 /** Asserts that `inner` lies within `outer`, below its header. */

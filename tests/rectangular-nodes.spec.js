@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { boxOf, nodeById, openDemo, settled } from './helpers/canvas.js';
+import { boxOf, labelBoxOf, nodeById, openDemo, settled } from './helpers/canvas.js';
 
 const callNode = (page, fn, arg) =>
   page.evaluate(
@@ -22,9 +22,9 @@ test.describe('Rectangular nodes', () => {
     await expect(node.locator('text')).toHaveText('rect Node');
     await expect(node.locator('[class*="zone-"]')).toHaveCount(0);
 
-    const shape = await node.locator('rect.shape').boundingBox();
-    const label = await node.locator('text').boundingBox();
-    expect(Math.abs(label.x + label.width / 2 - (shape.x + shape.width / 2))).toBeLessThan(2);
+    const shape = await boxOf(node);
+    const label = await labelBoxOf(node);
+    expect(Math.abs(label.centerX - shape.centerX)).toBeLessThan(2);
     expect(label.width).toBeLessThan(shape.width);
   });
 
@@ -57,8 +57,8 @@ test.describe('Rectangular nodes', () => {
     const node = nodeById(page, 'node1');
     await expect(node.locator('text')).toHaveText(label);
     await settled(page);
-    const shape = await node.locator('rect.shape').boundingBox();
-    const text = await node.locator('text').boundingBox();
+    const shape = await boxOf(node);
+    const text = await labelBoxOf(node);
     expect(text.width).toBeLessThanOrEqual(shape.width);
   });
 });
