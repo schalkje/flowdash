@@ -168,7 +168,7 @@ The `e2e` jobs run on a fixed Ubuntu version (`ubuntu-24.04`), not `ubuntu-lates
 
 ## Anti-patterns to avoid
 
-- **Adding more `waitForTimeout` calls.** Use `waitForFlowdashReady` or a `locator.waitFor({ state: 'visible' })`. The 110+ existing waits are tracked for migration in [`improvement-plan.md`](./improvement-plan.md).
+- **Adding more `waitForTimeout` calls.** Use `waitForFlowdashReady` or a `locator.waitFor({ state: 'visible' })`. The 38 waits still in the specs are tracked for migration in [`improvement-plan.md`](./improvement-plan.md).
 - **Asserting "something rendered" only.** That fails as a regression test — almost any breakage still renders something. Assert the _specific_ shape of what should be there.
 - **Coupling tests to internal implementation details.** Prefer DOM / behavior assertions over reaching into `window.dashboard.someInternalProperty` — except in performance and unit specs where it's intentional.
 - **Marking flaky tests `.skip` instead of fixing them.** A skipped test is dead; fix the root cause.
@@ -178,7 +178,7 @@ The `e2e` jobs run on a fixed Ubuntu version (`ubuntu-24.04`), not `ubuntu-lates
 
 Open items, tracked in [`improvement-plan.md`](./improvement-plan.md):
 
-- Migrate the remaining ~110 `waitForTimeout` calls to readiness signals (Phase 2.4).
+- Migrate the remaining 38 `waitForTimeout` calls to readiness signals (Phase 2.4).
 - Capture initial visual-regression baselines on CI hardware (Phase 2.2).
 - Tighten `perf-baselines.json` after the first stable CI runs (Phase 2.3).
 - Wire `data-flowdash-ready` into the demo pages, not just `flowdash-js.html` (Phase 2.4 follow-up).
