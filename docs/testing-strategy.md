@@ -149,6 +149,13 @@ npx playwright test tests/visual-regression.spec.js --update-snapshots
 
 The `e2e` jobs run on a fixed Ubuntu version (`ubuntu-24.04`), not `ubuntu-latest`. Each Playwright version installs browsers only on the Ubuntu versions it supports, so a new `ubuntu-latest` can stop both jobs before any test runs. Before raising the Ubuntu version, check that the Playwright version in `package-lock.json` supports it. A different Ubuntu version can also change font rendering, so review the `*-linux.png` baselines at the same time.
 
+**Ubuntu only for now.** The jobs of `test.yml`, and Gimli's trace check in [`ci.yml`](../.github/workflows/ci.yml), run on Ubuntu only. CI does not catch faults that appear only on Windows or macOS, so run the tests locally on Windows. To bring the other systems back:
+
+- **Gimli's trace check:** run `/gimli:setup --ci-systems linux,macos,windows`. Do not edit `ci.yml` by hand.
+- **Unit tests and Playwright:** add the systems to the jobs in `test.yml`. The visual regression tests have baselines for Linux and Windows, not for macOS.
+
+The Playwright jobs are not green yet, because of failing tests (#23) and the 30-minute job limit (#19). [`CLAUDE.md`](../CLAUDE.md), section "Conventions", says when a pull request may merge despite that.
+
 `forbidOnly: !!process.env.CI` is set, so a `.only` slipping into a spec fails CI.
 
 ## Anti-patterns to avoid
