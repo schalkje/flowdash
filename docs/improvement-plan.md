@@ -52,7 +52,7 @@ Items still open are tracked in the per-phase sections below.
 
 ### 1.2 Fix README and broken references ✅ pending
 
-- [ ] Replace `README.md` references to `TEST_PLAN.md` with links to [`tests/COMPREHENSIVE_TESTING.md`](../tests/COMPREHENSIVE_TESTING.md) and [`dashboard/tests/TESTING_STRATEGY.md`](../dashboard/tests/TESTING_STRATEGY.md), or write a real `docs/testing.md` and point there.
+- [ ] Replace `README.md` references to `TEST_PLAN.md` with links to [`tests/README.md`](../tests/README.md) and [`dashboard/tests/TESTING_STRATEGY.md`](../dashboard/tests/TESTING_STRATEGY.md), or write a real `docs/testing.md` and point there.
 - [ ] Fix `11_dashboard/index.html` reference to a non-existent `01_loading/` folder — either create the folder or remove the link.
 - [ ] Add a `docs/contributing.md` explaining: how to add a node type, how to add a demo (and register it in the navigator), how to add a test.
 

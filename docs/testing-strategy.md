@@ -53,8 +53,8 @@ Or from repo root: `npm run test:unit`, `npm run test:coverage`.
 **Layout.**
 
 - Configuration: [`/playwright.config.cjs`](../playwright.config.cjs) — Chromium + WebKit projects, autostarts `python -m http.server 8000`, ignores `tests/_scratch/`.
-- Specs: [`/tests/`](../tests/) — 19 specs covering every node type and major composed scenario.
-- Helpers: [`/tests/helpers/ready.js`](../tests/helpers/ready.js) — `waitForFlowdashReady` and `gotoAndReady`.
+- Specs: [`/tests/`](../tests/) — see its [README](../tests/README.md) for which spec covers what.
+- Helpers: [`/tests/helpers/ready.js`](../tests/helpers/ready.js) — `waitForFlowdashReady` and `gotoAndReady`; [`/tests/helpers/canvas.js`](../tests/helpers/canvas.js) — locating and measuring nodes on the main canvas.
 
 **Run.**
 
@@ -78,6 +78,10 @@ test.beforeEach(async ({ page }) => {
 ```
 
 The dashboard sets `data-flowdash-ready="true"` on its root SVG at the end of `Dashboard.initialize()` (see [`/dashboard/js/dashboard.js`](../dashboard/js/dashboard.js)). The helper waits for that attribute, falling back to `svg + 250ms settle` for demo pages that don't (yet) wire it up.
+
+**Convention: locate nodes and edges on the main canvas.** The minimap draws a copy of every node and edge, with the same classes and ids, so a page-wide locator finds everything twice. Use `canvas(page)` or `nodeById(page, id)`, and compare positions with `boxOf(node)`.
+
+**Known product faults.** A test that fails through a fault in the product is marked `test.fixme` with a link to its issue. Remove the mark in the change that fixes the fault.
 
 **Animation waits are fine.** `waitForTimeout(500)` after a `dblclick()` to let a zoom transition complete is not the same flake risk as a layout-readiness wait — keep those.
 
@@ -130,6 +134,8 @@ npx playwright test tests/visual-regression.spec.js --update-snapshots
 ```
 
 **Chromium-only.** Anti-aliasing differences would force a separate baseline tree per browser for no real signal.
+
+**What is captured.** Only the canvas of a demo, not the page around it, so that a change to the demo pages does not break every baseline. The themes grid is captured as a whole page.
 
 **Tolerance.** `maxDiffPixelRatio: 0.01` allows up to 1% pixel difference per shot to absorb font-rasterization noise without hiding regressions.
 
