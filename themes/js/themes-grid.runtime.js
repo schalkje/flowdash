@@ -303,7 +303,9 @@ function scheduleExpandAll(opts = {}) {
   // Wait for ALL iframes to be ready before expanding (otherwise the iframes
   // that finish later stay in the data's initial collapsed state). After the
   // initial sweep, do a couple of follow-up passes to catch any stragglers.
-  const { maxWaitMs = 18000, pollMs = 200 } = opts;
+  // The limit is only for a frame that never loads: a slow machine can need
+  // more than 20 s for all ten, and a frame that is later stays collapsed.
+  const { maxWaitMs = 60000, pollMs = 200 } = opts;
   const expected = document.querySelectorAll('.card iframe').length || 1;
   const start = Date.now();
   let expanded = false;

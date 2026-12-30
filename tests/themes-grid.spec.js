@@ -9,6 +9,32 @@ const PAGES = [
   '/themes/08_themes-grid-mart-explicit.html',
 ];
 
+/**
+ * Waits until all ten frames have drawn their dashboard and the page has
+ * expanded every inner container. The page gives up on slow frames after 60 s.
+ */
+async function expectAllExpanded(page) {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const state = { drawn: 0, collapsed: 0 };
+          for (const iframe of document.querySelectorAll('.card iframe')) {
+            const root = iframe.contentWindow?.flowdash?.main?.root;
+            if (!iframe.contentDocument?.querySelector('[data-flowdash-ready="true"]')) continue;
+            if (typeof root?.getAllNodes !== 'function') continue;
+            state.drawn += 1;
+            state.collapsed += root
+              .getAllNodes(false)
+              .filter((n) => n && n.isContainer && n !== root && n.collapsed).length;
+          }
+          return state;
+        }),
+      { timeout: 65000 },
+    )
+    .toEqual({ drawn: 10, collapsed: 0 });
+}
+
 test.describe('themes-grid pages', () => {
   for (const path of PAGES) {
     test(`${path} renders 10 themed iframes`, async ({ page }) => {
@@ -25,8 +51,10 @@ test.describe('themes-grid pages', () => {
       // 10 themes are expected (8 visual + 2 high-contrast WCAG AAA).
       const iframeCount = await page.locator('.card iframe').count();
       expect(iframeCount).toBe(10);
-      // Give iframes time to bootstrap.
-      await page.waitForTimeout(2500);
+      await expectAllExpanded(page);
+      // The page expands once more 500 ms after the first time and gives no
+      // signal for it. An error in that pass must be seen too.
+      await page.waitForTimeout(800);
       expect(errors, `no console errors on ${path}: ${errors.join('\n')}`).toEqual([]);
     });
 
@@ -63,32 +91,9 @@ test.describe('themes-grid pages', () => {
       test.slow();
       await page.goto(path);
       await page.waitForSelector('.card iframe', { timeout: 15000 });
-      // The runtime waits for all iframes to be ready (up to 18s) before
-      // expanding. Give it enough time, then a beat for the follow-up pass.
-      await page.waitForTimeout(19000);
-
-      const summary = await page.evaluate(() => {
-        let collapsedSomewhere = false;
-        let anyContainers = false;
-        for (const iframe of document.querySelectorAll('.card iframe')) {
-          const fd = iframe.contentWindow?.flowdash;
-          const root = fd?.main?.root;
-          if (!root || typeof root.getAllNodes !== 'function') continue;
-          const containers = root
-            .getAllNodes(false)
-            .filter((n) => n && n.isContainer && n !== root);
-          if (containers.length > 0) anyContainers = true;
-          if (containers.some((n) => n.collapsed)) {
-            collapsedSomewhere = true;
-            break;
-          }
-        }
-        return { collapsedSomewhere, anyContainers };
-      });
-      // For datasets that contain nested containers, the auto-expand must
-      // have left them all expanded. Datasets without nested containers
-      // (e.g. graphData.js with only a single root lane) are vacuously OK.
-      expect(summary.collapsedSomewhere).toBe(false);
+      // Datasets without inner containers (e.g. graphData.js, with a single
+      // root lane) only have to be drawn.
+      await expectAllExpanded(page);
     });
   }
 });
