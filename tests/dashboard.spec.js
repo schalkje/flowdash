@@ -27,10 +27,6 @@ test.describe('Headers on the main dashboard page', () => {
   });
 
   test('headers follow their container when another container collapses', async ({ page }) => {
-    test.fixme(
-      true,
-      'Neighbours stay put with outdated pre-rendered data: https://github.com/schalkje/flowdash/issues/39',
-    );
     const adapter = nodeById(page, '5');
     const before = await adapter.getAttribute('transform');
     await zoomButton(nodeById(page, '4')).click();

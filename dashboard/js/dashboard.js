@@ -259,6 +259,24 @@ export class Dashboard {
   }
 
   /**
+   * Decide whether the drawing that follows uses the pre-render data. If not,
+   * remove it: nodes apply whatever pre-render data they find, and would keep
+   * skipping their layout.
+   * @returns {boolean} True if the pre-render data will be used
+   */
+  preparePrerenderData() {
+    if (this.hasPrerenderData()) return true;
+
+    for (const node of this._collectNodeDataRecursive(this.data.nodes)) {
+      delete node.prerender;
+    }
+    this.data.edges?.forEach((edge) => {
+      delete edge.prerender;
+    });
+    return false;
+  }
+
+  /**
    * Apply status rules after pre-render initial display
    * @param {Object} root - Root node
    */
@@ -640,8 +658,10 @@ export class Dashboard {
     }
 
     this.main.container = this.createContainer(this.main, 'dashboard');
+    const hasPrerenderData = this.preparePrerenderData();
     await this.createDashboard(this.data, this.main.container);
     this.main.root = this._dashboardRoot;
+    if (hasPrerenderData) this.clearPrerenderData();
 
     this.main.root.onClick = (node, event) => this.selectNode(node, event);
     this.main.root.onDblClick = (node, event) => this.handleNodeDblClick(node, event);
@@ -793,7 +813,7 @@ export class Dashboard {
     };
 
     // Check for pre-render data
-    const hasPrerenderData = this.hasPrerenderData();
+    const hasPrerenderData = this.preparePrerenderData();
 
     if (hasPrerenderData) {
       this._debugLog('📊 Pre-render data detected - using fast-path initialization');
