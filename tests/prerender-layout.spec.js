@@ -107,6 +107,16 @@ test.describe('Layout with pre-rendered data', () => {
     });
   }
 
+  test('an older file that writes out part of a default is accepted by a new dashboard and by setData', async ({
+    page,
+  }) => {
+    data.settings.nodeSpacing = { horizontal: 20 };
+    data.settings.prerenderMetadata.fingerprint = '43acf37b'; // as the older generator made it
+    await loadDashboard(page, data);
+    await page.evaluate((d) => window.dashboard.setData(d), data);
+    expect(warnings).toEqual([]);
+  });
+
   for (const [name, change] of [
     ['accepted', () => {}],
     ['outdated', outdate],
@@ -171,5 +181,47 @@ test.describe('Newly generated pre-rendered data', () => {
     }
     expect(await layoutOf(page, switchOff(once))).toEqual(expected);
     expect(await layoutOf(page, switchOff(twice))).toEqual(expected);
+  });
+
+  test('holds only the sizes of its source, also for repeated and missing ids', async ({
+    page,
+  }) => {
+    const circle = (size, id) => ({ id, label: 'C', type: 'Circle', width: size, height: size });
+    const lane = (id, child) => ({ id, label: id, type: 'Lane', children: [child] });
+    const data = {
+      ...baselineData(),
+      nodes: [
+        {
+          id: 'root',
+          label: 'Root',
+          type: 'Columns',
+          children: [
+            lane('one', circle(90, 'a')),
+            lane('two', circle(40, 'a')),
+            lane('three', circle(120)),
+            lane('four', { id: 'plain', label: 'Plain', type: 'Node' }),
+          ],
+        },
+      ],
+    };
+    await loadDashboard(page, baselineData());
+
+    const { first, second, unchanged } = await page.evaluate(async (d) => {
+      const before = JSON.stringify(d);
+      const first = await window.flowDashboard.generatePrerenderData(d);
+      const second = await window.flowDashboard.generatePrerenderData(d);
+      return { first, second, unchanged: JSON.stringify(d) === before };
+    }, data);
+
+    expect(unchanged).toBe(true);
+    const sizes = ({ nodes: [root] }) =>
+      [root, ...root.children, ...root.children.map((l) => l.children[0])].map((node) => [
+        node.width,
+        node.height,
+      ]);
+    const none = [undefined, undefined];
+    const expected = [none, none, none, none, none, [90, 90], [40, 40], [120, 120], none];
+    expect(sizes(first)).toEqual(expected);
+    expect(sizes(second)).toEqual(expected);
   });
 });

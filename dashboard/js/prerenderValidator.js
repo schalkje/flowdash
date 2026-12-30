@@ -91,11 +91,13 @@ function pickLayoutSettings(settings) {
 }
 
 /**
- * Every way the same layout settings may have been written in a file made
- * before fingerprints left out the defaults: each setting either without its
- * defaults, or complete.
+ * The forms that a fingerprint made before the defaults were left out may
+ * have: exactly the settings as written in the file, when those are known, and
+ * each setting either without its defaults or complete.
+ * @param {object} settings - settings in use, with or without the defaults
+ * @param {object} written - settings as written, before the defaults were merged in
  */
-function layoutSettingsAsWritten(settings) {
+function layoutSettingsAsWritten(settings, written) {
   const short = pickLayoutSettings(settings);
   let forms = [{}];
   for (const [key, defaults] of Object.entries(LAYOUT_DEFAULTS)) {
@@ -105,6 +107,15 @@ function layoutSettingsAsWritten(settings) {
       key in short ? { ...form, [key]: short[key] } : form,
       { ...form, [key]: full },
     ]);
+  }
+
+  // Only when they mean the same: the settings in use may have changed since
+  if (JSON.stringify(pickLayoutSettings(written)) === JSON.stringify(short)) {
+    const asWritten = {};
+    for (const key of Object.keys(LAYOUT_DEFAULTS)) {
+      if (written && key in written) asWritten[key] = written[key];
+    }
+    forms.push(asWritten);
   }
   return forms;
 }
@@ -150,16 +161,18 @@ function fingerprintWith(data, layout) {
  * upgrade to hard-fail behind a setting once tooling is stable.
  *
  * @param {{nodes?: Array, edges?: Array, settings?: object}} data
+ * @param {object} [writtenSettings] settings as written in the file, when the
+ *   defaults have been merged into data.settings since
  * @returns {{ok: boolean, reason: string, expected?: string, actual?: string}}
  */
-export function validatePrerenderFreshness(data) {
+export function validatePrerenderFreshness(data, writtenSettings = data?.settings) {
   const meta = data?.settings?.prerenderMetadata;
   if (!meta) return { ok: true, reason: 'no-metadata' };
   const expected = meta.fingerprint;
   if (!expected) return { ok: true, reason: 'no-fingerprint' };
   const actual = computeFingerprint(data);
   if (actual === expected) return { ok: true, reason: 'match', expected, actual };
-  for (const layout of layoutSettingsAsWritten(data.settings)) {
+  for (const layout of layoutSettingsAsWritten(data.settings, writtenSettings)) {
     if (fingerprintWith(data, layout) === expected) {
       return { ok: true, reason: 'match', expected, actual };
     }

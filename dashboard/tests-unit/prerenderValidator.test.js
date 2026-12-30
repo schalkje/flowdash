@@ -47,6 +47,29 @@ describe('validatePrerenderFreshness: existing files', () => {
   });
 });
 
+describe('validatePrerenderFreshness: files made before defaults were left out', () => {
+  // Fingerprints computed with that version, over the settings as written
+  const older = (settings, fingerprint) =>
+    withFingerprint({ ...generated(), settings }, fingerprint);
+
+  it.each([
+    ['keys in another order', { nodeSpacing: { vertical: 5, horizontal: 40 } }, '3b3d2f67'],
+    ['part of a setting, a default', { nodeSpacing: { horizontal: 20 } }, '387a7826'],
+    ['part of a setting', { containerMargin: { top: 20, right: 8 } }, '2527077d'],
+    ['a complete setting', { nodeSpacing: { horizontal: 20, vertical: 10 } }, 'c05be0ad'],
+  ])('accepts %s', (_, settings, fingerprint) => {
+    const data = older(settings, fingerprint);
+    expect(isFresh(data)).toBe(true);
+    expect(validatePrerenderFreshness(mergedWithDefaults(data), data.settings).ok).toBe(true);
+  });
+
+  it('rejects settings that changed after they were written', () => {
+    const data = older({ nodeSpacing: { vertical: 5, horizontal: 40 } }, '3b3d2f67');
+    const changed = withSettings(data, { nodeSpacing: { vertical: 5, horizontal: 41 } });
+    expect(validatePrerenderFreshness(mergedWithDefaults(changed), data.settings).ok).toBe(false);
+  });
+});
+
 describe('validatePrerenderFreshness: defaults', () => {
   it.each([
     ['no layout settings', {}],
