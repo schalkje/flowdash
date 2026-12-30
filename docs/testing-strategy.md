@@ -147,7 +147,14 @@ npx playwright test tests/visual-regression.spec.js --update-snapshots
 | `e2e` (chromium) | `npx playwright test --project=chromium`. Includes perf and visual regression specs. Uploads HTML report and failure artifacts. |
 | `e2e` (webkit)   | Same, on WebKit. Visual + perf are skipped via `test.skip`.                                                                     |
 
-The `e2e` jobs run on a fixed Ubuntu version (`ubuntu-24.04`), not `ubuntu-latest`. Each Playwright version installs browsers only on the Ubuntu versions it supports, so a new `ubuntu-latest` can stop both jobs before any test runs. Before raising the Ubuntu version, check that the Playwright version in `package-lock.json` supports it. A different Ubuntu version can also change font rendering, so review the `*-linux.png` baselines at the same time.
+**Windows only for now.** All jobs of `test.yml`, and Gimli's trace check in [`ci.yml`](../.github/workflows/ci.yml), run on `windows-latest`. Faults that appear only on Ubuntu or macOS are not caught until those systems return.
+
+To bring them back:
+
+- **Playwright on Ubuntu:** use a fixed version such as `ubuntu-24.04`, not `ubuntu-latest`. Each Playwright version installs browsers only on the Ubuntu versions it supports, so check the version in `package-lock.json` first. Review the `*-linux.png` baselines, because font rendering differs between Ubuntu versions.
+- **Gimli's trace check:** run `/gimli:setup --ci-systems linux,macos,windows`. Do not edit `ci.yml` by hand.
+
+The Playwright jobs are not green yet, because of failing tests (#23) and the 30-minute job limit (#19). [`CLAUDE.md`](../CLAUDE.md), section "Conventions", says when a pull request may merge despite that.
 
 `forbidOnly: !!process.env.CI` is set, so a `.only` slipping into a spec fails CI.
 
