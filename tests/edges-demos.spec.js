@@ -1,59 +1,109 @@
 import { test, expect } from '@playwright/test';
+import { boxOf, canvas, nodeById, openDemo, settled } from './helpers/canvas.js';
 
-// These tests assume a dev server that can serve the repo and that index navigation exists.
-// Adjust page.goto paths as needed for your environment.
+const edges = (page) => canvas(page).locator('g.edge > path.path');
 
-test.describe('Edge Demo Pages', () => {
-  test('Horizontal LTR: edges between A->B->C', async ({ page }) => {
-    await page.goto('/10_edges/01_simple-tests/horizontal-ltr.html');
-    await page.waitForSelector('svg');
-    await expect(page.locator('g.edge .path')).toHaveCount(2);
-  });
+/** First and last point of an edge, in dashboard units. */
+const endsOf = (page, id) =>
+  canvas(page)
+    .locator(`g.edge[id="${id}"] > path.path`)
+    .evaluate((path) => {
+      const root = path.closest('g.dashboard');
+      const m = root.getScreenCTM().inverse().multiply(path.getScreenCTM());
+      return [0, path.getTotalLength()].map((length) => {
+        const p = path.getPointAtLength(length).matrixTransform(m);
+        return { x: p.x, y: p.y };
+      });
+    });
 
-  test('Horizontal RTL: edges between C->B->A', async ({ page }) => {
-    await page.goto('/10_edges/01_simple-tests/horizontal-rtl.html');
-    await page.waitForSelector('svg');
-    await expect(page.locator('g.edge .path')).toHaveCount(2);
-  });
+function expectOnBorder(point, box, tolerance = 6) {
+  expect(point.x).toBeGreaterThan(box.x - tolerance);
+  expect(point.x).toBeLessThan(box.right + tolerance);
+  expect(point.y).toBeGreaterThan(box.y - tolerance);
+  expect(point.y).toBeLessThan(box.bottom + tolerance);
+}
 
-  test('Vertical TTB: edges between N1->N2->N3', async ({ page }) => {
-    await page.goto('/10_edges/01_simple-tests/vertical-ttb.html');
-    await page.waitForSelector('svg');
-    await expect(page.locator('g.edge .path')).toHaveCount(2);
-  });
-
-  test('Vertical BTT: edges between N3->N2->N1', async ({ page }) => {
-    await page.goto('/10_edges/01_simple-tests/vertical-btt.html');
-    await page.waitForSelector('svg');
-    await expect(page.locator('g.edge .path')).toHaveCount(2);
-  });
-
-  test('Cross containers: edges across lane and columns', async ({ page }) => {
-    await page.goto('/10_edges/02_extended-tests/cross-containers.html');
-    await page.waitForSelector('svg');
-    const edges = page.locator('g.edge .path');
-    await expect(edges).toHaveCount(4);
-
-    // Collapse lane and verify edges update (still present but potentially rerouted)
-    await page.click('#collapseLane');
-    await page.waitForTimeout(300);
-    await expect(edges).toHaveCount(4);
-
-    // Expand lane
-    await page.click('#expandLane');
-    await page.waitForTimeout(300);
-    await expect(edges).toHaveCount(4);
-
-    // Collapse columns
-    await page.click('#collapseCols');
-    await page.waitForTimeout(300);
-    await expect(edges).toHaveCount(4);
-
-    // Expand columns
-    await page.click('#expandCols');
-    await page.waitForTimeout(300);
-    await expect(edges).toHaveCount(4);
-  });
+test.describe('Edges in one direction', () => {
+  for (const [name, pairs, axis, sign] of [
+    [
+      'horizontal-ltr',
+      [
+        ['A', 'B'],
+        ['B', 'C'],
+      ],
+      'x',
+      1,
+    ],
+    [
+      'horizontal-rtl',
+      [
+        ['C', 'B'],
+        ['B', 'A'],
+      ],
+      'x',
+      -1,
+    ],
+    [
+      'vertical-ttb',
+      [
+        ['N1', 'N2'],
+        ['N2', 'N3'],
+      ],
+      'y',
+      1,
+    ],
+    [
+      'vertical-btt',
+      [
+        ['N3', 'N2'],
+        ['N2', 'N1'],
+      ],
+      'y',
+      -1,
+    ],
+  ]) {
+    test(`${name}: each edge runs from its source to its target`, async ({ page }) => {
+      await openDemo(page, `/10_edges/01_basic/${name}.html`);
+      await expect(edges(page)).toHaveCount(2);
+      for (const [source, target] of pairs) {
+        const [start, end] = await endsOf(page, `${source}--SSIS--${target}`);
+        expectOnBorder(start, await boxOf(nodeById(page, source)));
+        expectOnBorder(end, await boxOf(nodeById(page, target)));
+        expect((end[axis] - start[axis]) * sign).toBeGreaterThan(0);
+      }
+    });
+  }
 });
 
+test.describe('Edges between containers', () => {
+  const inside = 'LA1--SSIS--LA2';
+  const across = 'LA1--DataFlow--CB1';
+  const edge = (page, id) => canvas(page).locator(`g.edge[id="${id}"] > path.path`);
 
+  test.beforeEach(async ({ page }) => {
+    await openDemo(page, '/10_edges/02_extended-tests/cross-containers.html');
+    await expect(edges(page)).toHaveCount(4);
+  });
+
+  test('collapsing a container hides its inner edge and reroutes the others', async ({ page }) => {
+    const before = await edge(page, across).getAttribute('d');
+
+    await page.click('#collapseLane');
+    await expect(edge(page, inside)).toHaveCount(0);
+    await expect(edges(page)).toHaveCount(3);
+    await expect(edge(page, across)).not.toHaveAttribute('d', before);
+    await settled(page);
+    expect(await edge(page, across).getAttribute('d')).not.toContain('NaN');
+
+    await page.click('#expandLane');
+    await expect(edges(page)).toHaveCount(4);
+    await expect(edge(page, across)).toHaveAttribute('d', before);
+  });
+
+  test('clicking an edge selects it', async ({ page }) => {
+    const group = canvas(page).locator(`g.edge[id="${inside}"]`);
+    await expect(group).not.toHaveClass(/\bselected\b/);
+    await edge(page, inside).dispatchEvent('click');
+    await expect(group).toHaveClass(/\bselected\b/);
+  });
+});

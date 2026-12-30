@@ -1,8 +1,9 @@
 import { test, expect } from '@playwright/test';
+import { canvas } from './helpers/canvas.js';
 
 /**
- * Visual regression suite. Captures screenshots of canonical demos and the
- * full dashboard, and asserts pixel-equality against committed baselines.
+ * Visual regression suite. Captures the canvas of canonical demos and the
+ * whole themes grid, and asserts pixel-equality against committed baselines.
  *
  * **First-run workflow** (no baselines yet):
  *
@@ -20,6 +21,8 @@ import { test, expect } from '@playwright/test';
  *     gate on that signal everywhere.
  *   - `maxDiffPixelRatio: 0.01` allows up to 1% pixel difference per shot,
  *     absorbing minor font-rasterisation noise without hiding regressions.
+ *   - Only the canvas is captured, not the page around it: demo pages show a
+ *     "7 / 133" counter that changes with every demo that is added.
  *   - Add new entries to TARGETS as features land. Keep names stable —
  *     renaming a target invalidates its baseline.
  */
@@ -38,6 +41,7 @@ const TARGETS = [
     path: '/themes/03_themes-grid.html',
     readySelector: 'iframe',
     settle: 2500,
+    fullPage: true,
   },
 
   // Edge directional flows
@@ -77,11 +81,12 @@ test.describe('Visual regression', () => {
       // Settle: D3 / force layout / theme manager finish their work.
       await page.waitForTimeout(settle);
 
-      await expect(page).toHaveScreenshot(`${target.name}.png`, {
-        fullPage: true,
-        maxDiffPixelRatio: 0.01,
-        animations: 'disabled',
-      });
+      const options = { maxDiffPixelRatio: 0.01, animations: 'disabled' };
+      if (target.fullPage) {
+        await expect(page).toHaveScreenshot(`${target.name}.png`, { ...options, fullPage: true });
+      } else {
+        await expect(canvas(page)).toHaveScreenshot(`${target.name}.png`, options);
+      }
     });
   }
 });
