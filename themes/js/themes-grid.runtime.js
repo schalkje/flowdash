@@ -256,17 +256,16 @@ function computeAnyExpandedAcross() {
   return any;
 }
 
-function readyIframeCount() {
-  let count = 0;
-  document.querySelectorAll('.card iframe').forEach((iframe) => {
-    const { containers } = getChildContainers(iframe.contentWindow);
-    if (containers.length > 0) count++;
-  });
-  return count;
+// What the page wants for every card: expanded at first, then what the last
+// click on the toggle button asked for. A frame drawn later follows it too.
+let wantCollapsed = false;
+
+function isDrawn(iframe) {
+  return Boolean(iframe.contentDocument?.querySelector('[data-flowdash-ready="true"]'));
 }
 
-function setAllCollapsed(target) {
-  document.querySelectorAll('.card iframe').forEach((iframe) => {
+function applyCollapsed(iframes) {
+  iframes.forEach((iframe) => {
     const { root, containers } = getChildContainers(iframe.contentWindow);
     if (!root || !containers.length) return;
     try {
@@ -274,7 +273,7 @@ function setAllCollapsed(target) {
     } catch {}
     containers.forEach((n) => {
       try {
-        n.collapsed = target;
+        n.collapsed = wantCollapsed;
       } catch {}
     });
   });
@@ -290,8 +289,8 @@ function wireToggleAllButton(toggleBtnSelector) {
   const btn = document.querySelector(toggleBtnSelector);
   if (!btn) return;
   btn.addEventListener('click', () => {
-    const target = computeAnyExpandedAcross() ? true : false;
-    setAllCollapsed(target);
+    wantCollapsed = computeAnyExpandedAcross();
+    applyCollapsed(document.querySelectorAll('.card iframe'));
     updateButtonLabel(toggleBtnSelector);
   });
   try {
@@ -300,37 +299,29 @@ function wireToggleAllButton(toggleBtnSelector) {
 }
 
 function scheduleExpandAll(opts = {}) {
-  // Wait for ALL iframes to be ready before expanding (otherwise the iframes
-  // that finish later stay in the data's initial collapsed state). After the
-  // initial sweep, do a couple of follow-up passes to catch any stragglers.
-  const { maxWaitMs = 18000, pollMs = 200 } = opts;
-  const expected = document.querySelectorAll('.card iframe').length || 1;
+  // Expand each frame as soon as it is drawn, so that one slow or broken frame
+  // does not hold up the others. The limit only ends the polling for a frame
+  // that never loads: a slow machine can need more than 20 s for all ten.
+  const { maxWaitMs = 60000, pollMs = 200 } = opts;
+  const waiting = new Set(document.querySelectorAll('.card iframe'));
   const start = Date.now();
-  let expanded = false;
 
-  const expandAndUpdate = () => {
-    setAllCollapsed(false);
+  const expandAndUpdate = (iframes) => {
+    applyCollapsed(iframes);
     try {
       updateButtonLabel('#toggle-all');
     } catch {}
   };
 
   const tick = () => {
-    const ready = readyIframeCount();
-    if (ready >= expected) {
-      expandAndUpdate();
-      expanded = true;
-      // One follow-up pass after a beat, in case any iframe was mid-init.
-      setTimeout(expandAndUpdate, 500);
-      return;
+    const drawn = [...waiting].filter(isDrawn);
+    if (drawn.length) {
+      drawn.forEach((iframe) => waiting.delete(iframe));
+      expandAndUpdate(drawn);
+      // One follow-up pass after a beat, to catch any stragglers.
+      setTimeout(() => expandAndUpdate(drawn), 500);
     }
-    if (Date.now() - start > maxWaitMs) {
-      // Time's up — expand whatever is ready and accept the rest may stay
-      // collapsed if they never finished loading.
-      if (!expanded) expandAndUpdate();
-      return;
-    }
-    setTimeout(tick, pollMs);
+    if (waiting.size && Date.now() - start <= maxWaitMs) setTimeout(tick, pollMs);
   };
   tick();
 }

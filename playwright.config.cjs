@@ -17,8 +17,8 @@ module.exports = defineConfig({
   forbidOnly: !!process.env.CI,
   /* Retry on CI only */
   retries: process.env.CI ? 2 : 0,
-  /* Opt out of parallel tests on CI. */
-  workers: process.env.CI ? 1 : undefined,
+  /* Two at a time on CI. See docs/testing-strategy.md for the measurement. */
+  workers: process.env.CI ? 2 : undefined,
   /* On CI, stop before the 30-minute limit of the job in test.yml. When GitHub
    * ends the job instead, no report is written. */
   globalTimeout: process.env.CI ? 25 * 60 * 1000 : 0,

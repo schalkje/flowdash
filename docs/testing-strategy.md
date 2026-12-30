@@ -162,13 +162,15 @@ The `e2e` jobs run on a fixed Ubuntu version (`ubuntu-24.04`), not `ubuntu-lates
 - **Gimli's trace check:** run `/gimli:setup --ci-systems linux,macos,windows`. Do not edit `ci.yml` by hand.
 - **Unit tests and Playwright:** add the systems to the jobs in `test.yml`. The visual regression tests have baselines for Linux and Windows, not for macOS.
 
-**Time budget.** GitHub ends an `e2e` job after 30 minutes, without a report. Playwright therefore stops by itself after 25 minutes (`globalTimeout` in `playwright.config.cjs`), and the report of the tests that did run is still uploaded. The job log names each test while it runs. A normal run takes 8 to 15 minutes. When it comes near the budget, split the browser over several jobs with Playwright's `--shard`.
+**Time budget.** GitHub ends an `e2e` job after 30 minutes, without a report. Playwright therefore stops by itself after 25 minutes (`globalTimeout` in `playwright.config.cjs`), and the report of the tests that did run is still uploaded. The job log names each test while it runs. A normal run takes about 4 minutes in Chromium and 8 to 11 in WebKit. When it comes near the budget, split the browser over several jobs with Playwright's `--shard`.
+
+**Workers.** CI runs two tests at a time (`workers` in `playwright.config.cjs`). Measured in #48, for the whole job: Chromium took 6 minutes with one worker and 4 with two; WebKit took 12 with one and 8, 9 and 11 with two. GitHub's machines differ in speed, so compare several runs before you change it.
 
 `forbidOnly: !!process.env.CI` is set, so a `.only` slipping into a spec fails CI.
 
 ## Anti-patterns to avoid
 
-- **Adding more `waitForTimeout` calls.** Use `waitForFlowdashReady` or a `locator.waitFor({ state: 'visible' })`. The 110+ existing waits are tracked for migration in [`improvement-plan.md`](./improvement-plan.md).
+- **Adding more `waitForTimeout` calls.** Use `waitForFlowdashReady` or a `locator.waitFor({ state: 'visible' })`. The 38 waits still in the specs are tracked for migration in [`improvement-plan.md`](./improvement-plan.md).
 - **Asserting "something rendered" only.** That fails as a regression test — almost any breakage still renders something. Assert the _specific_ shape of what should be there.
 - **Coupling tests to internal implementation details.** Prefer DOM / behavior assertions over reaching into `window.dashboard.someInternalProperty` — except in performance and unit specs where it's intentional.
 - **Marking flaky tests `.skip` instead of fixing them.** A skipped test is dead; fix the root cause.
@@ -178,7 +180,7 @@ The `e2e` jobs run on a fixed Ubuntu version (`ubuntu-24.04`), not `ubuntu-lates
 
 Open items, tracked in [`improvement-plan.md`](./improvement-plan.md):
 
-- Migrate the remaining ~110 `waitForTimeout` calls to readiness signals (Phase 2.4).
+- Migrate the remaining 38 `waitForTimeout` calls to readiness signals (Phase 2.4).
 - Capture initial visual-regression baselines on CI hardware (Phase 2.2).
 - Tighten `perf-baselines.json` after the first stable CI runs (Phase 2.3).
 - Wire `data-flowdash-ready` into the demo pages, not just `flowdash-js.html` (Phase 2.4 follow-up).

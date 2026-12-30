@@ -25,31 +25,6 @@ test.describe('ColumnsNode Comprehensive Tests', () => {
     });
   });
 
-  // Helper function to wait for nodes to be rendered
-  async function waitForNodes(page, timeout = 30000) {
-    try {
-      await page.waitForSelector('g.node', { timeout });
-      await page.waitForTimeout(1000);
-      return true;
-    } catch (error) {
-      console.log('Failed to find node elements:', error.message);
-      return false;
-    }
-  }
-
-  // Helper function to wait for columns nodes specifically
-  async function waitForColumnsNodes(page, timeout = 30000) {
-    try {
-      // Wait for columns nodes using CSS class selector
-      await page.waitForSelector('g.columns', { timeout });
-      await page.waitForTimeout(1000);
-      return true;
-    } catch (error) {
-      console.log('Failed to find columns node elements:', error.message);
-      return false;
-    }
-  }
-
   // Helper function to get columns node selector (uses CSS class)
   function getColumnsNodeSelector() {
     return 'g.columns';
@@ -255,20 +230,16 @@ test.describe('ColumnsNode Comprehensive Tests', () => {
     const node = canvas(page).locator(nodeSelector);
     const zoomButton = node.locator('g.zoom-button');
     await zoomButton.click();
-    await page.waitForTimeout(500); // Wait for animation
+    await settled(page);
   }
 
   test.describe('Basic Columns Tests', () => {
     test.beforeEach(async ({ page }) => {
-      await page.goto('/05_columnsNodes/01_basic/basic.html');
-      await page.waitForSelector('svg', { timeout: 10000 });
-      await page.waitForFunction(() => window.flowdash !== undefined, { timeout: 15000 });
-      await page.waitForTimeout(2000);
+      await openDemo(page, '/05_columnsNodes/01_basic/basic.html');
     });
 
     test('should render basic columns node with correct initial dimensions', async ({ page }) => {
-      const nodesFound = await waitForColumnsNodes(page);
-      expect(nodesFound).toBe(true);
+      await expect(canvas(page).locator('g.columns').first()).toBeVisible();
 
       const columnsNodes = canvas(page).locator(getColumnsNodeSelector());
       await expect(columnsNodes).toHaveCount(1);
@@ -287,8 +258,8 @@ test.describe('ColumnsNode Comprehensive Tests', () => {
     });
 
     test('innerContainer: zone placement and containment', async ({ page }) => {
-      const nodesFound = await waitForColumnsNodes(page);
-      expect(nodesFound).toBe(true);
+      await expect(canvas(page).locator('g.columns').first()).toBeVisible();
+
       const metrics = await getColumnsMetrics(page);
       expect(metrics).toBeTruthy();
       assertInnerContainerPlacement(metrics);
@@ -297,15 +268,11 @@ test.describe('ColumnsNode Comprehensive Tests', () => {
 
   test.describe('Columns with 3 Rectangles - Default Mode', () => {
     test.beforeEach(async ({ page }) => {
-      await page.goto('/05_columnsNodes/01_simple-tests/01_default-mode/default-mode.html');
-      await page.waitForSelector('svg', { timeout: 10000 });
-      await page.waitForFunction(() => window.flowdash !== undefined, { timeout: 15000 });
-      await page.waitForTimeout(2000);
+      await openDemo(page, DEFAULT_MODE);
     });
 
     test('should maintain proper spacing between child nodes', async ({ page }) => {
-      const nodesFound = await waitForColumnsNodes(page);
-      expect(nodesFound).toBe(true);
+      await expect(canvas(page).locator('g.columns').first()).toBeVisible();
 
       const positions = await getChildPositions(page, getColumnsNodeSelector());
 
@@ -325,8 +292,7 @@ test.describe('ColumnsNode Comprehensive Tests', () => {
     });
 
     test('should calculate container width based on child content', async ({ page }) => {
-      const nodesFound = await waitForColumnsNodes(page);
-      expect(nodesFound).toBe(true);
+      await expect(canvas(page).locator('g.columns').first()).toBeVisible();
 
       const columnsNode = canvas(page).locator(getColumnsNodeSelector()).first();
       const children = getAllChildNodes(columnsNode);
@@ -358,8 +324,8 @@ test.describe('ColumnsNode Comprehensive Tests', () => {
     });
 
     test('innerContainer: coordinate system and containment', async ({ page }) => {
-      const nodesFound = await waitForColumnsNodes(page);
-      expect(nodesFound).toBe(true);
+      await expect(canvas(page).locator('g.columns').first()).toBeVisible();
+
       const metrics = await getColumnsMetrics(page);
       expect(metrics).toBeTruthy();
       assertInnerContainerPlacement(metrics);
@@ -368,15 +334,11 @@ test.describe('ColumnsNode Comprehensive Tests', () => {
 
   test.describe('Columns Collapse/Expand Tests', () => {
     test.beforeEach(async ({ page }) => {
-      await page.goto('/05_columnsNodes/01_simple-tests/01_default-mode/default-mode.html');
-      await page.waitForSelector('svg', { timeout: 10000 });
-      await page.waitForFunction(() => window.flowdash !== undefined, { timeout: 15000 });
-      await page.waitForTimeout(2000);
+      await openDemo(page, DEFAULT_MODE);
     });
 
     test('should collapse columns and hide children', async ({ page }) => {
-      const nodesFound = await waitForColumnsNodes(page);
-      expect(nodesFound).toBe(true);
+      await expect(canvas(page).locator('g.columns').first()).toBeVisible();
 
       const columnsNode = canvas(page).locator(getColumnsNodeSelector()).first();
 
@@ -385,9 +347,6 @@ test.describe('ColumnsNode Comprehensive Tests', () => {
 
       // Click zoom button to collapse
       await clickZoomButton(page, getColumnsNodeSelector());
-
-      // Wait for collapse animation
-      await page.waitForTimeout(1000);
 
       // Get collapsed dimensions
       const collapsedDimensions = await getNodeDimensions(page, getColumnsNodeSelector());
@@ -404,21 +363,18 @@ test.describe('ColumnsNode Comprehensive Tests', () => {
     });
 
     test('should expand columns and show children', async ({ page }) => {
-      const nodesFound = await waitForColumnsNodes(page);
-      expect(nodesFound).toBe(true);
+      await expect(canvas(page).locator('g.columns').first()).toBeVisible();
 
       const columnsNode = canvas(page).locator(getColumnsNodeSelector()).first();
 
       // First collapse the columns
       await clickZoomButton(page, getColumnsNodeSelector());
-      await page.waitForTimeout(1000);
 
       // Get collapsed dimensions
       const collapsedDimensions = await getNodeDimensions(page, getColumnsNodeSelector());
 
       // Click zoom button again to expand
       await clickZoomButton(page, getColumnsNodeSelector());
-      await page.waitForTimeout(1000);
 
       // Get expanded dimensions
       const expandedDimensions = await getNodeDimensions(page, getColumnsNodeSelector());
@@ -435,17 +391,14 @@ test.describe('ColumnsNode Comprehensive Tests', () => {
     });
 
     test('should maintain child positioning after expand/collapse cycle', async ({ page }) => {
-      const nodesFound = await waitForColumnsNodes(page);
-      expect(nodesFound).toBe(true);
+      await expect(canvas(page).locator('g.columns').first()).toBeVisible();
 
       // Get initial child positions
       const initialPositions = await getChildPositions(page, getColumnsNodeSelector());
 
       // Collapse and expand
       await clickZoomButton(page, getColumnsNodeSelector());
-      await page.waitForTimeout(1000);
       await clickZoomButton(page, getColumnsNodeSelector());
-      await page.waitForTimeout(1000);
 
       // Get final child positions
       const finalPositions = await getChildPositions(page, getColumnsNodeSelector());
@@ -462,15 +415,14 @@ test.describe('ColumnsNode Comprehensive Tests', () => {
 
   test.describe('Nested Columns Tests', () => {
     test.beforeEach(async ({ page }) => {
-      await page.goto('/05_columnsNodes/02_nested-tests/05_nested-columns/nested-columns.html');
-      await page.waitForSelector('svg', { timeout: 10000 });
-      await page.waitForFunction(() => window.flowdash !== undefined, { timeout: 15000 });
-      await page.waitForTimeout(2000);
+      await openDemo(
+        page,
+        '/05_columnsNodes/02_nested-tests/05_nested-columns/nested-columns.html',
+      );
     });
 
     test('should handle nested columns collapse/expand correctly', async ({ page }) => {
-      const nodesFound = await waitForColumnsNodes(page);
-      expect(nodesFound).toBe(true);
+      await expect(canvas(page).locator('g.columns').first()).toBeVisible();
 
       // Find the parent columns node
       const parentColumns = canvas(page).locator('g.columns[id="parent-columns"]');
@@ -503,7 +455,7 @@ test.describe('ColumnsNode Comprehensive Tests', () => {
       // Click zoom button on left section
       const leftZoomButton = leftSection.locator('g.zoom-button');
       await leftZoomButton.click();
-      await page.waitForTimeout(1000);
+      await settled(page);
 
       // Verify left section collapsed
       const leftSectionCollapsedWidth = await leftSection
@@ -538,7 +490,7 @@ test.describe('ColumnsNode Comprehensive Tests', () => {
 
       // Collapse main
       await mainZoomButton.click();
-      await page.waitForTimeout(1000);
+      await settled(page);
 
       // Check collapsed state of all direct children
       await expect(leftSection).not.toBeVisible();
@@ -556,7 +508,7 @@ test.describe('ColumnsNode Comprehensive Tests', () => {
 
       // Expand main
       await mainZoomButton.click();
-      await page.waitForTimeout(1000);
+      await settled(page);
 
       // Check expanded state of all direct children
       await expect(leftSection).toBeVisible();
@@ -579,7 +531,7 @@ test.describe('ColumnsNode Comprehensive Tests', () => {
       // Click zoom button on right section
       const rightZoomButton = rightSection.locator('g.zoom-button');
       await rightZoomButton.click();
-      await page.waitForTimeout(1000);
+      await settled(page);
 
       // Verify right section collapsed
       const rightSectionCollapsedWidth = await rightSection
@@ -608,7 +560,7 @@ test.describe('ColumnsNode Comprehensive Tests', () => {
       // Test 4: Expand Right Section
       console.log('Testing: Expand Right Section');
       await rightZoomButton.click();
-      await page.waitForTimeout(1000);
+      await settled(page);
 
       // Check expanded state of right section children
       for (let i = 0; i < (await rightSectionChildren.count()); i++) {
@@ -629,7 +581,7 @@ test.describe('ColumnsNode Comprehensive Tests', () => {
       // Test 5: Expand Left Section
       console.log('Testing: Expand Left Section');
       await leftZoomButton.click();
-      await page.waitForTimeout(1000);
+      await settled(page);
 
       // Check expanded state of left section children
       for (let i = 0; i < (await leftSectionChildren.count()); i++) {
@@ -652,8 +604,7 @@ test.describe('ColumnsNode Comprehensive Tests', () => {
     });
 
     test('should maintain proper spacing in nested structure', async ({ page }) => {
-      const nodesFound = await waitForColumnsNodes(page);
-      expect(nodesFound).toBe(true);
+      await expect(canvas(page).locator('g.columns').first()).toBeVisible();
 
       // Get all columns nodes
       const allColumns = canvas(page).locator('g.columns');
@@ -690,8 +641,7 @@ test.describe('ColumnsNode Comprehensive Tests', () => {
     });
 
     test('should handle mixed children types correctly', async ({ page }) => {
-      const nodesFound = await waitForColumnsNodes(page);
-      expect(nodesFound).toBe(true);
+      await expect(canvas(page).locator('g.columns').first()).toBeVisible();
 
       const parentColumns = canvas(page).locator('g.columns[id="parent-columns"]');
       const children = getAllChildNodes(parentColumns);
@@ -716,8 +666,8 @@ test.describe('ColumnsNode Comprehensive Tests', () => {
     });
 
     test('innerContainer: zone placement and containment (nested)', async ({ page }) => {
-      const nodesFound = await waitForColumnsNodes(page);
-      expect(nodesFound).toBe(true);
+      await expect(canvas(page).locator('g.columns').first()).toBeVisible();
+
       const metrics = await getColumnsMetrics(page);
       expect(metrics).toBeTruthy();
       assertInnerContainerPlacement(metrics);
@@ -726,15 +676,14 @@ test.describe('ColumnsNode Comprehensive Tests', () => {
 
   test.describe('Dynamic Columns Tests', () => {
     test.beforeEach(async ({ page }) => {
-      await page.goto('/05_columnsNodes/01_simple-tests/04_dynamic-addition/dynamic-addition.html');
-      await page.waitForSelector('svg', { timeout: 10000 });
-      await page.waitForFunction(() => window.flowdash !== undefined, { timeout: 15000 });
-      await page.waitForTimeout(2000);
+      await openDemo(
+        page,
+        '/05_columnsNodes/01_simple-tests/04_dynamic-addition/dynamic-addition.html',
+      );
     });
 
     test('should add new children and recalculate layout', async ({ page }) => {
-      const nodesFound = await waitForColumnsNodes(page);
-      expect(nodesFound).toBe(true);
+      await expect(canvas(page).locator('g.columns').first()).toBeVisible();
 
       // Get initial child count
       const columnsNode = canvas(page).locator(getColumnsNodeSelector()).first();
@@ -747,7 +696,7 @@ test.describe('ColumnsNode Comprehensive Tests', () => {
       // Click add button to add new child
       const addButton = page.locator('#addNodeBtn');
       await addButton.click();
-      await page.waitForTimeout(1000);
+      await settled(page);
 
       // Verify new child was added
       const finalChildren = getAllChildNodes(columnsNode);
@@ -771,16 +720,15 @@ test.describe('ColumnsNode Comprehensive Tests', () => {
     });
 
     test('innerContainer: zone placement and containment (after add)', async ({ page }) => {
-      const nodesFound = await waitForColumnsNodes(page);
-      expect(nodesFound).toBe(true);
+      await expect(canvas(page).locator('g.columns').first()).toBeVisible();
+
       const metrics = await getColumnsMetrics(page);
       expect(metrics).toBeTruthy();
       assertInnerContainerPlacement(metrics);
     });
 
     test('should remove children and recalculate layout', async ({ page }) => {
-      const nodesFound = await waitForColumnsNodes(page);
-      expect(nodesFound).toBe(true);
+      await expect(canvas(page).locator('g.columns').first()).toBeVisible();
 
       // Get initial child count
       const columnsNode = canvas(page).locator(getColumnsNodeSelector()).first();
@@ -793,7 +741,7 @@ test.describe('ColumnsNode Comprehensive Tests', () => {
       // Click remove button to remove a child
       const removeButton = page.locator('#removeBtn');
       await removeButton.click();
-      await page.waitForTimeout(1000);
+      await settled(page);
 
       // Verify child was removed
       const finalChildren = getAllChildNodes(columnsNode);
@@ -817,8 +765,8 @@ test.describe('ColumnsNode Comprehensive Tests', () => {
     });
 
     test('innerContainer: zone placement and containment (after remove)', async ({ page }) => {
-      const nodesFound = await waitForColumnsNodes(page);
-      expect(nodesFound).toBe(true);
+      await expect(canvas(page).locator('g.columns').first()).toBeVisible();
+
       const metrics = await getColumnsMetrics(page);
       expect(metrics).toBeTruthy();
       assertInnerContainerPlacement(metrics);
@@ -827,15 +775,11 @@ test.describe('ColumnsNode Comprehensive Tests', () => {
 
   test.describe('Columns Sizing Tests', () => {
     test.beforeEach(async ({ page }) => {
-      await page.goto('/05_columnsNodes/01_simple-tests/01_default-mode/default-mode.html');
-      await page.waitForSelector('svg', { timeout: 10000 });
-      await page.waitForFunction(() => window.flowdash !== undefined, { timeout: 15000 });
-      await page.waitForTimeout(2000);
+      await openDemo(page, DEFAULT_MODE);
     });
 
     test('should expand height to accommodate tall children', async ({ page }) => {
-      const nodesFound = await waitForColumnsNodes(page);
-      expect(nodesFound).toBe(true);
+      await expect(canvas(page).locator('g.columns').first()).toBeVisible();
 
       const columnsNode = canvas(page).locator(getColumnsNodeSelector()).first();
       const children = getAllChildNodes(columnsNode);
@@ -857,8 +801,8 @@ test.describe('ColumnsNode Comprehensive Tests', () => {
     });
 
     test('innerContainer: zone placement and containment', async ({ page }) => {
-      const nodesFound = await waitForColumnsNodes(page);
-      expect(nodesFound).toBe(true);
+      await expect(canvas(page).locator('g.columns').first()).toBeVisible();
+
       const metrics = await getColumnsMetrics(page);
       expect(metrics).toBeTruthy();
       assertInnerContainerPlacement(metrics);
@@ -867,15 +811,14 @@ test.describe('ColumnsNode Comprehensive Tests', () => {
 
   test.describe('Columns Fixed-Size Tests', () => {
     test.beforeEach(async ({ page }) => {
-      await page.goto('/05_columnsNodes/01_simple-tests/03_fixed-size-mode/fixed-size-mode.html');
-      await page.waitForSelector('svg', { timeout: 10000 });
-      await page.waitForFunction(() => window.flowdash !== undefined, { timeout: 15000 });
-      await page.waitForTimeout(2000);
+      await openDemo(
+        page,
+        '/05_columnsNodes/01_simple-tests/03_fixed-size-mode/fixed-size-mode.html',
+      );
     });
 
     test('should maintain fixed dimensions regardless of child content', async ({ page }) => {
-      const nodesFound = await waitForColumnsNodes(page);
-      expect(nodesFound).toBe(true);
+      await expect(canvas(page).locator('g.columns').first()).toBeVisible();
 
       const columnsNode = canvas(page).locator(getColumnsNodeSelector()).first();
       const columnsRect = columnsNode.locator('rect').first();
@@ -887,7 +830,7 @@ test.describe('ColumnsNode Comprehensive Tests', () => {
       const addButton = page.locator('#addBtn');
       if (await addButton.isVisible()) {
         await addButton.click();
-        await page.waitForTimeout(1000);
+        await settled(page);
 
         // Dimensions should remain the same in fixed mode
         const finalWidth = await columnsRect.getAttribute('width');
