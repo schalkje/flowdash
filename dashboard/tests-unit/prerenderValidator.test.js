@@ -52,6 +52,8 @@ describe('validatePrerenderFreshness: defaults', () => {
     ['no layout settings', {}],
     ['part of the defaults', { nodeSpacing: { horizontal: 20 } }],
     ['a part that is not the default', { nodeSpacing: { horizontal: 40 } }],
+    ['keys in another order', { nodeSpacing: { vertical: 5, horizontal: 40 } }],
+    ['part of the keys in another order', { containerMargin: { left: 20, top: 20 } }],
     ['all of a setting', { containerMargin: { top: 1, right: 8, bottom: 8, left: 8 } }],
   ])('accepts data generated with %s once the defaults are merged in', (_, settings) => {
     const data = generated(settings);

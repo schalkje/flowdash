@@ -59,7 +59,8 @@ function fnv1aHex(str) {
 }
 
 /**
- * Leave out every value that equals its default.
+ * Leave out every value that equals its default. The keys of what is left are
+ * in a fixed order, whatever the order in which they were written.
  * @returns {*} what is left, or undefined when nothing is
  */
 function withoutDefaults(value, defaults) {
@@ -67,7 +68,8 @@ function withoutDefaults(value, defaults) {
     return value === defaults ? undefined : value;
   }
   const out = {};
-  for (const key of Object.keys(value)) {
+  const otherKeys = Object.keys(value).filter((key) => !(key in defaults));
+  for (const key of [...Object.keys(defaults), ...otherKeys.sort()]) {
     const rest = withoutDefaults(value[key], defaults[key]);
     if (rest !== undefined) out[key] = rest;
   }
