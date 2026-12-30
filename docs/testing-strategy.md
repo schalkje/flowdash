@@ -141,6 +141,8 @@ npx playwright test tests/visual-regression.spec.js --update-snapshots
 
 **Adding a target.** Append to the `TARGETS` array in `visual-regression.spec.js`. Run with `--update-snapshots`. Review the generated PNG and commit it.
 
+**Linux baselines come from CI.** Fonts differ between systems. Let the Chromium job fail, download its `playwright-failure-artifacts-chromium`, review the `*-actual.png` files and commit them as `*-chromium-linux.png`.
+
 **Renaming a target invalidates its baseline.** Don't rename casually; if you must, regenerate the baseline.
 
 ## CI
@@ -160,7 +162,7 @@ The `e2e` jobs run on a fixed Ubuntu version (`ubuntu-24.04`), not `ubuntu-lates
 - **Gimli's trace check:** run `/gimli:setup --ci-systems linux,macos,windows`. Do not edit `ci.yml` by hand.
 - **Unit tests and Playwright:** add the systems to the jobs in `test.yml`. The visual regression tests have baselines for Linux and Windows, not for macOS.
 
-The Playwright jobs are not green yet, because of failing tests (#23) and the 30-minute job limit (#19). [`CLAUDE.md`](../CLAUDE.md), section "Conventions", says when a pull request may merge despite that.
+Both Playwright jobs pass since #23. Until #19, about the 30-minute job limit, is closed too, [`CLAUDE.md`](../CLAUDE.md), section "Conventions", says when a pull request may merge while they are red.
 
 `forbidOnly: !!process.env.CI` is set, so a `.only` slipping into a spec fails CI.
 

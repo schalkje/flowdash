@@ -14,6 +14,8 @@ const scale = (page) =>
 test.describe('Double-click zooms to the node', () => {
   test.beforeEach(async ({ page }) => {
     await gotoAndReady(page, '/dashboard/flowdash-js.html');
+    // The first zoom, to the whole dashboard, can come after the ready signal.
+    await expect(canvas(page).locator('g.dashboard')).toHaveAttribute('transform', /scale\(/);
     await settled(page);
   });
 
