@@ -3399,7 +3399,8 @@ export function createAndInitDashboard(dashboardData, mainDivSelector, thirdArg 
     minimapDivSelector = thirdArg;
   } else if (thirdArg && typeof thirdArg === 'object') {
     const userSettings = dashboardData && dashboardData.settings ? dashboardData.settings : {};
-    dashboardData.settings = ConfigManager.mergeWithDefaults({ ...userSettings, ...thirdArg });
+    // The constructor merges in the defaults. It must see the settings as written.
+    dashboardData.settings = { ...userSettings, ...thirdArg };
   }
   const dashboard = new Dashboard(dashboardData);
   dashboard.initialize(mainDivSelector, minimapDivSelector);
@@ -3540,9 +3541,15 @@ export function setDashboardProperty(dashboardObject, propertyPath, value) {
  * This creates a new dashboard instance, renders it fully expanded, and extracts positions
  * @param {Object} dashboardData - The dashboard data to pre-render
  * @param {string} containerSelector - CSS selector for the container element (will be hidden)
+ * @param {{ onWarning?: (message: string) => void }} [options] - `onWarning` receives each
+ *   warning about the result, which also goes to the console
  * @returns {Promise<Object>} Enhanced dashboard data with pre-render information
  */
-export async function generatePrerenderData(dashboardData, containerSelector = '#prerender-temp') {
+export async function generatePrerenderData(
+  dashboardData,
+  containerSelector = '#prerender-temp',
+  { onWarning } = {},
+) {
   console.log('🎨 Starting pre-render data generation...');
 
   // Sizes that exist only in `prerender` are not used, so say it when a size
@@ -3554,9 +3561,10 @@ export async function generatePrerenderData(dashboardData, containerSelector = '
         mayLoseSize(node.children),
     );
   if (mayLoseSize(dashboardData.nodes)) {
-    console.warn(
-      'flowdash: generating from data that is already pre-rendered. If it was made with version 1.6.1 or earlier, widths and heights that its source sets on nodes are lost. Generate from the source data instead.',
-    );
+    const warning =
+      'generating from data that is already pre-rendered. If it was made with version 1.6.1 or earlier, widths and heights that its source sets on nodes are lost. Generate from the source data instead.';
+    console.warn(`flowdash: ${warning}`);
+    onWarning?.(warning);
   }
 
   // Create temporary container if it doesn't exist

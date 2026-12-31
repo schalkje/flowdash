@@ -606,6 +606,7 @@ The `ConfigManager` class handles all settings operations:
 **`ConfigManager.mergeWithDefaults(userSettings, isDemoPage)`**
 
 - Deeply merges user settings with defaults
+- The result is a copy: changing a setting on a live dashboard changes neither the defaults nor the object you passed in
 - Use `isDemoPage = true` for demo/test pages (different defaults for collapse behavior)
 
 **`ConfigManager.validateSettings(settings)`**

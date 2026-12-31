@@ -38,6 +38,41 @@ describe('ConfigManager.deepMerge', () => {
   });
 });
 
+describe('ConfigManager.mergeWithDefaults: the defaults stay as they are', () => {
+  /** Every object and array inside a value, itself included. */
+  const parts = (value) =>
+    value !== null && typeof value === 'object'
+      ? [value, ...Object.values(value).flatMap(parts)]
+      : [];
+
+  it.each([
+    ['the defaults', DEFAULT_SETTINGS, () => ConfigManager.mergeWithDefaults({})],
+    ['the demo defaults', DEMO_DEFAULT_SETTINGS, () => ConfigManager.mergeWithDefaults({}, true)],
+    [
+      'the defaults, when the settings are built from them',
+      DEFAULT_SETTINGS,
+      () => ConfigManager.mergeWithDefaults({ ...DEFAULT_SETTINGS, zoomToRoot: false }),
+    ],
+  ])('shares no object or array with %s', (_, defaults, merge) => {
+    const own = new Set(parts(defaults));
+    expect(own.size).toBeGreaterThan(10);
+    const merged = merge();
+    expect(parts(merged).filter((part) => own.has(part))).toEqual([]);
+    expect(merged.zoom.scaleExtent).toEqual(DEFAULT_SETTINGS.zoom.scaleExtent);
+
+    const before = JSON.stringify(defaults);
+    merged.nodeSpacing.horizontal = 99;
+    merged.minimap.hover.showDelayMs = 99;
+    merged.zoom.scaleExtent[0] = 99;
+    expect(JSON.stringify(defaults)).toBe(before);
+  });
+
+  it('merges once: the result merged again is the same object', () => {
+    const merged = ConfigManager.mergeWithDefaults({});
+    expect(ConfigManager.mergeWithDefaults(merged)).toBe(merged);
+  });
+});
+
 describe('ConfigManager.mergeWithDefaults', () => {
   it('returns DEFAULT_SETTINGS when isDemoPage=false and source is empty', () => {
     const merged = ConfigManager.mergeWithDefaults({});

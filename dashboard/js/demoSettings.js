@@ -1,5 +1,5 @@
 // Reusable settings UI for demo pages
-import { DEMO_DEFAULT_SETTINGS } from './configManager.js';
+import { ConfigManager, DEMO_DEFAULT_SETTINGS } from './configManager.js';
 
 export function injectSettingsUI(options) {
   const {
@@ -251,7 +251,7 @@ export function injectSettingsUI(options) {
 
   function buildDatasetFromUI(base) {
     // Merge with demo defaults for status behavior settings
-    const demoSettings = { ...DEMO_DEFAULT_SETTINGS, ...base?.settings };
+    const demoSettings = ConfigManager.deepMerge(DEMO_DEFAULT_SETTINGS, base?.settings);
     const settings = getSettingsFromUI(demoSettings);
     const orientation = (container.querySelector('#selOrientation')?.value) || 'horizontal';
     const dataset = base ? { ...base, settings: { ...settings } } : null;

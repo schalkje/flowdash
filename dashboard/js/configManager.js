@@ -84,6 +84,13 @@ export const DEMO_DEFAULT_SETTINGS = {
 // nodeInitialization).
 const MERGED_MARKER = '__flowdashSettingsMerged';
 
+/** A copy that shares no plain object or array with the value. */
+function copyOf(value) {
+  if (Array.isArray(value)) return value.map(copyOf);
+  if (value === null || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, copyOf(entry)]));
+}
+
 export class ConfigManager {
   static mergeWithDefaults(userSettings, isDemoPage = false) {
     if (userSettings && userSettings[MERGED_MARKER]) return userSettings;
@@ -100,14 +107,18 @@ export class ConfigManager {
     return merged;
   }
 
+  /**
+   * Puts the values of source over those of target. The result is a copy: changing
+   * it changes neither of them. Arrays are replaced as a whole.
+   */
   static deepMerge(target, source) {
-    const result = { ...target };
+    const result = copyOf(target);
 
     for (const key in source) {
       if (source[key] && typeof source[key] === 'object' && !Array.isArray(source[key])) {
         result[key] = this.deepMerge(target[key] || {}, source[key]);
       } else {
-        result[key] = source[key];
+        result[key] = copyOf(source[key]);
       }
     }
 
