@@ -28,7 +28,7 @@ The list below lets you skip the per-bullet detail and see the shape:
 |        2.1 Vitest unit layer | ✅ Shipped     | `dashboard/tests-unit/` with 6 specs covering utilPath, configManager, geometryManager, nodeRegistry, statusManager, utils. Coverage thresholds set. |
 |        2.2 Visual regression | ✅ Scaffolding | `tests/visual-regression.spec.js` ready; baselines must be captured on first CI run.                                                                 |
 |   2.3 Performance benchmarks | ✅ Shipped     | `tests/performance.spec.js` + `tests/perf-baselines.json`. Generous initial budgets — ratchet after first runs.                                      |
-| 2.4 Readiness signal + waits | ⏳ Partial     | `data-flowdash-ready` attribute + `tests/helpers/ready.js` shipped. Migrating the remaining ~110 `waitForTimeout` calls is incremental work.         |
+| 2.4 Readiness signal + waits | ⏳ Partial     | `data-flowdash-ready` attribute + `tests/helpers/ready.js` shipped. Migrating the remaining 38 `waitForTimeout` calls is incremental work.           |
 |        2.5 GitHub Actions CI | ✅ Shipped     | `.github/workflows/test.yml`: unit + chromium + webkit, artifact upload, badge added.                                                                |
 |    3.1 Missing-feature demos | ✅ Shipped     | `12_selection`, `13_zoom`, `14_status`, `15_minimap`, `16_overlay`, `17_prerender` all created and registered in the navigator.                      |
 |        3.2 Flagship showcase | ✅ Shipped     | `11_dashboard/01_showcase/showcase.html` combines node types + theme switcher + minimap + dataset selector.                                          |
@@ -52,7 +52,7 @@ Items still open are tracked in the per-phase sections below.
 
 ### 1.2 Fix README and broken references ✅ pending
 
-- [ ] Replace `README.md` references to `TEST_PLAN.md` with links to [`tests/COMPREHENSIVE_TESTING.md`](../tests/COMPREHENSIVE_TESTING.md) and [`dashboard/tests/TESTING_STRATEGY.md`](../dashboard/tests/TESTING_STRATEGY.md), or write a real `docs/testing.md` and point there.
+- [ ] Replace `README.md` references to `TEST_PLAN.md` with links to [`tests/README.md`](../tests/README.md) and [`dashboard/tests/TESTING_STRATEGY.md`](../dashboard/tests/TESTING_STRATEGY.md), or write a real `docs/testing.md` and point there.
 - [ ] Fix `11_dashboard/index.html` reference to a non-existent `01_loading/` folder — either create the folder or remove the link.
 - [ ] Add a `docs/contributing.md` explaining: how to add a node type, how to add a demo (and register it in the navigator), how to add a test.
 

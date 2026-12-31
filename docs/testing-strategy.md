@@ -53,8 +53,8 @@ Or from repo root: `npm run test:unit`, `npm run test:coverage`.
 **Layout.**
 
 - Configuration: [`/playwright.config.cjs`](../playwright.config.cjs) — Chromium + WebKit projects, autostarts `python -m http.server 8000`, ignores `tests/_scratch/`.
-- Specs: [`/tests/`](../tests/) — 19 specs covering every node type and major composed scenario.
-- Helpers: [`/tests/helpers/ready.js`](../tests/helpers/ready.js) — `waitForFlowdashReady` and `gotoAndReady`.
+- Specs: [`/tests/`](../tests/) — see its [README](../tests/README.md) for which spec covers what.
+- Helpers: [`/tests/helpers/ready.js`](../tests/helpers/ready.js) — `waitForFlowdashReady` and `gotoAndReady`; [`/tests/helpers/canvas.js`](../tests/helpers/canvas.js) — locating and measuring nodes on the main canvas.
 
 **Run.**
 
@@ -78,6 +78,10 @@ test.beforeEach(async ({ page }) => {
 ```
 
 The dashboard sets `data-flowdash-ready="true"` on its root SVG at the end of `Dashboard.initialize()` (see [`/dashboard/js/dashboard.js`](../dashboard/js/dashboard.js)). The helper waits for that attribute, falling back to `svg + 250ms settle` for demo pages that don't (yet) wire it up.
+
+**Convention: locate nodes and edges on the main canvas.** The minimap draws a copy of every node and edge, with the same classes and ids, so a page-wide locator finds everything twice. Use `canvas(page)` or `nodeById(page, id)`, and compare positions with `boxOf(node)`.
+
+**Known product faults.** A test that fails through a fault in the product is marked `test.fixme` with a link to its issue. Remove the mark in the change that fixes the fault.
 
 **Animation waits are fine.** `waitForTimeout(500)` after a `dblclick()` to let a zoom transition complete is not the same flake risk as a layout-readiness wait — keep those.
 
@@ -131,9 +135,13 @@ npx playwright test tests/visual-regression.spec.js --update-snapshots
 
 **Chromium-only.** Anti-aliasing differences would force a separate baseline tree per browser for no real signal.
 
+**What is captured.** Only the canvas of a demo, not the page around it, so that a change to the demo pages does not break every baseline. The themes grid is captured as a whole page.
+
 **Tolerance.** `maxDiffPixelRatio: 0.01` allows up to 1% pixel difference per shot to absorb font-rasterization noise without hiding regressions.
 
 **Adding a target.** Append to the `TARGETS` array in `visual-regression.spec.js`. Run with `--update-snapshots`. Review the generated PNG and commit it.
+
+**Linux baselines come from CI.** Fonts differ between systems. Let the Chromium job fail, download its `playwright-failure-artifacts-chromium`, review the `*-actual.png` files and commit them as `*-chromium-linux.png`.
 
 **Renaming a target invalidates its baseline.** Don't rename casually; if you must, regenerate the baseline.
 
@@ -141,17 +149,28 @@ npx playwright test tests/visual-regression.spec.js --update-snapshots
 
 [`/.github/workflows/test.yml`](../.github/workflows/test.yml) runs three jobs on every push and PR to `main`:
 
-| Job              | What                                                                                                                            |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `unit`           | `npm run test:coverage` from `/dashboard`. Uploads coverage.                                                                    |
-| `e2e` (chromium) | `npx playwright test --project=chromium`. Includes perf and visual regression specs. Uploads HTML report and failure artifacts. |
-| `e2e` (webkit)   | Same, on WebKit. Visual + perf are skipped via `test.skip`.                                                                     |
+| Job              | What                                                                                                                                                  |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `unit`           | `npm run test:coverage` from `/dashboard`. Uploads coverage.                                                                                          |
+| `e2e` (chromium) | `npx playwright test --project=chromium`. Includes the visual regression specs, not the performance specs. Uploads HTML report and failure artifacts. |
+| `e2e` (webkit)   | Same, on WebKit. The visual regression specs are skipped via `test.skip`.                                                                             |
+
+The `e2e` jobs run on a fixed Ubuntu version (`ubuntu-24.04`), not `ubuntu-latest`. Each Playwright version installs browsers only on the Ubuntu versions it supports, so a new `ubuntu-latest` can stop both jobs before any test runs. Before raising the Ubuntu version, check that the Playwright version in `package-lock.json` supports it. A different Ubuntu version can also change font rendering, so review the `*-linux.png` baselines at the same time.
+
+**Ubuntu only for now.** The jobs of `test.yml`, and Gimli's trace check in [`ci.yml`](../.github/workflows/ci.yml), run on Ubuntu only. CI does not catch faults that appear only on Windows or macOS, so run the tests locally on Windows. To bring the other systems back:
+
+- **Gimli's trace check:** run `/gimli:setup --ci-systems linux,macos,windows`. Do not edit `ci.yml` by hand.
+- **Unit tests and Playwright:** add the systems to the jobs in `test.yml`. The visual regression tests have baselines for Linux and Windows, not for macOS.
+
+**Time budget.** GitHub ends an `e2e` job after 30 minutes, without a report. Playwright therefore stops by itself after 25 minutes (`globalTimeout` in `playwright.config.cjs`), and the report of the tests that did run is still uploaded. The job log names each test while it runs. A normal run takes about 4 minutes in Chromium and 8 to 11 in WebKit. When it comes near the budget, split the browser over several jobs with Playwright's `--shard`.
+
+**Workers.** CI runs two tests at a time (`workers` in `playwright.config.cjs`). Measured in #48, for the whole job: Chromium took 6 minutes with one worker and 4 with two; WebKit took 12 with one and 8, 9 and 11 with two. GitHub's machines differ in speed, so compare several runs before you change it.
 
 `forbidOnly: !!process.env.CI` is set, so a `.only` slipping into a spec fails CI.
 
 ## Anti-patterns to avoid
 
-- **Adding more `waitForTimeout` calls.** Use `waitForFlowdashReady` or a `locator.waitFor({ state: 'visible' })`. The 110+ existing waits are tracked for migration in [`improvement-plan.md`](./improvement-plan.md).
+- **Adding more `waitForTimeout` calls.** Use `waitForFlowdashReady` or a `locator.waitFor({ state: 'visible' })`. The 38 waits still in the specs are tracked for migration in [`improvement-plan.md`](./improvement-plan.md).
 - **Asserting "something rendered" only.** That fails as a regression test — almost any breakage still renders something. Assert the _specific_ shape of what should be there.
 - **Coupling tests to internal implementation details.** Prefer DOM / behavior assertions over reaching into `window.dashboard.someInternalProperty` — except in performance and unit specs where it's intentional.
 - **Marking flaky tests `.skip` instead of fixing them.** A skipped test is dead; fix the root cause.
@@ -161,7 +180,7 @@ npx playwright test tests/visual-regression.spec.js --update-snapshots
 
 Open items, tracked in [`improvement-plan.md`](./improvement-plan.md):
 
-- Migrate the remaining ~110 `waitForTimeout` calls to readiness signals (Phase 2.4).
+- Migrate the remaining 38 `waitForTimeout` calls to readiness signals (Phase 2.4).
 - Capture initial visual-regression baselines on CI hardware (Phase 2.2).
 - Tighten `perf-baselines.json` after the first stable CI runs (Phase 2.3).
 - Wire `data-flowdash-ready` into the demo pages, not just `flowdash-js.html` (Phase 2.4 follow-up).

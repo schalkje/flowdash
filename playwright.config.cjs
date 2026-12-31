@@ -1,23 +1,30 @@
 // @ts-check
 const { defineConfig, devices } = require('@playwright/test');
 
+// A project's testIgnore replaces the top-level one, so each project repeats this.
+const SCRATCH = ['**/_scratch/**'];
+
 /**
  * @see https://playwright.dev/docs/test-configuration
  */
 module.exports = defineConfig({
   testDir: './tests',
   /* Exploratory / scratch specs are not part of the canonical suite. */
-  testIgnore: ['**/_scratch/**'],
+  testIgnore: SCRATCH,
   /* Run tests in files in parallel */
   fullyParallel: true,
   /* Fail the build on CI if you accidentally left test.only in the source code. */
   forbidOnly: !!process.env.CI,
   /* Retry on CI only */
   retries: process.env.CI ? 2 : 0,
-  /* Opt out of parallel tests on CI. */
-  workers: process.env.CI ? 1 : undefined,
-  /* Reporter to use. See https://playwright.dev/docs/test-reporters */
-  reporter: 'html',
+  /* Two at a time on CI. See docs/testing-strategy.md for the measurement. */
+  workers: process.env.CI ? 2 : undefined,
+  /* On CI, stop before the 30-minute limit of the job in test.yml. When GitHub
+   * ends the job instead, no report is written. */
+  globalTimeout: process.env.CI ? 25 * 60 * 1000 : 0,
+  /* On CI, also name each test in the job log while it runs.
+   * See https://playwright.dev/docs/test-reporters */
+  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'html',
   /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
   use: {
     /* Base URL to use in actions like `await page.goto('/')`. */
@@ -41,13 +48,13 @@ module.exports = defineConfig({
       /* Perf specs run only in the dedicated `perf` project (workers: 1) so
        * they don't compete for CPU with parallel suites and produce noisy
        * timings. Visual-regression also stays out for the same reason. */
-      testIgnore: ['**/performance.spec.js', '**/perf-*.spec.js'],
+      testIgnore: [...SCRATCH, '**/performance.spec.js', '**/perf-*.spec.js'],
     },
 
     {
       name: 'webkit',
       use: { ...devices['Desktop Safari'] },
-      testIgnore: ['**/performance.spec.js', '**/perf-*.spec.js'],
+      testIgnore: [...SCRATCH, '**/performance.spec.js', '**/perf-*.spec.js'],
     },
 
     {
@@ -87,5 +94,7 @@ module.exports = defineConfig({
     url: 'http://localhost:8000',
     reuseExistingServer: !process.env.CI,
     timeout: 120 * 1000,
+    /* The server reports every request on stderr; on CI that buries the test names. */
+    stderr: process.env.CI ? 'ignore' : 'pipe',
   },
 });

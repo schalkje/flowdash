@@ -47,7 +47,10 @@ jobs:
 
   e2e:
     name: Playwright (${{ matrix.project }})
-    runs-on: ubuntu-latest
+    # Fixed on purpose: each Playwright version supports only certain Ubuntu
+    # versions. Before raising this, check that the Playwright version in
+    # package-lock.json supports the new one.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false

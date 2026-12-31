@@ -522,7 +522,7 @@ For dashboards with 100+ nodes:
 
 Relevant test files in the codebase:
 
-- `tests/nodes.spec.js` - Node behavior tests
+- `tests/fold-expand.spec.js` - Collapse, expand and automatic collapse
 - `tests/dashboard.spec.js` - Dashboard-level tests
 - Demo pages in `11_dashboard/` with toggle controls
 

@@ -51,6 +51,24 @@ Current dashboard loading for large dashboards (800+ nodes) takes ~40 seconds du
 
 - **Total estimated load time: ~10-12 seconds (70-75% improvement)** ✅
 
+## When Pre-Render Data Is Used
+
+Before it creates any node, the dashboard decides once whether it uses the pre-render data. This happens in `initialize()` and again in `setData()`.
+
+The data is **used** when `settings.usePrerender` is not `false`, at least one node has a `prerender` object, and the freshness check passes. After the drawing it is cleared.
+
+Otherwise it is **removed** from the nodes and edges of the data object before the drawing. The dashboard then behaves as if the file never had pre-render data, from the first drawing on.
+
+**Files made with version 1.6.1 or earlier:** the generator of those versions kept a `width` or `height` that the source data sets only inside `prerender`. When such a file's data is not used, those nodes get their default size. Generate the file again from its source data, not from the pre-rendered file.
+
+### Freshness check
+
+`settings.prerenderMetadata.fingerprint` is a hash of the node ids, the edges, and the layout settings `nodeSpacing`, `containerMargin`, `layoutMechanism` and `horizontal`. The dashboard computes it again at load time. When it differs, the data is outdated: the console shows a warning and the data is not used.
+
+- A setting that equals its default does not count, whether it is written out or left out. The order of the keys does not matter. Files made with an earlier version, whose fingerprint covers the settings exactly as written, stay valid.
+- Data without a fingerprint is accepted.
+- Changes that keep the ids the same, such as another label or node type, are not detected. Generate the file again after such a change.
+
 ## Pre-Render Data Lifecycle
 
 ### Phase 1: Generation (One-Time)
@@ -395,7 +413,7 @@ const enhancedDashboardData = await generatePrerenderData(
 
 **Data cleanup:**
 
-- Moves `width` and `height` into `prerender` object (not at node root)
+- Moves the calculated `width` and `height` into the `prerender` object. A `width` or `height` that the source data sets also stays on the node, so that it still counts when the pre-render data is not used
 - Removes `expandedSize` (internal property)
 - Removes default `layout.minimumSize` when all values are defaults
 - Removes empty `layout` objects

@@ -1,83 +1,48 @@
-# Test Documentation
+# Browser tests
 
-This directory contains Playwright tests for the D3 dashboard project.
+Playwright tests for the demo pages and the dashboard. The strategy, the other test layers and how CI runs them are in [`docs/testing-strategy.md`](../docs/testing-strategy.md).
 
-## Test Files
+## Which spec covers what
 
-- `adapter-nodes.spec.js` - Tests for adapter node rendering (uses `/06_adapterNodes/01_single/01_single.html`)
-- `foundation-nodes.spec.js` - Tests for foundation node rendering (uses `/5_nodes/11_foundation/01_single.html`)
-- `nodes.spec.js` - Original comprehensive node tests
-- `edges.spec.js` - Edge rendering tests
-- `groups.spec.js` - Group and layout tests
-- `dashboard.spec.js` - Main dashboard functionality tests
-- `integration.spec.js` - Complex integration scenarios
+| Spec                                                                 | Covers                                                               |
+| -------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `rectangular-nodes.spec.js`                                          | Rectangular node: shape, label, status, resize                       |
+| `node-types.spec.js`                                                 | Circle and group nodes, and selecting a node                         |
+| `adapter-nodes.spec.js`                                              | Adapter node: every arrangement, collapse and expand                 |
+| `foundation-nodes.spec.js`                                           | Foundation node: display modes, orientations, collapse and expand    |
+| `mart-nodes.spec.js`, `mart-lane.spec.js`                            | Mart node, alone and in a lane                                       |
+| `lane-nodes.spec.js`                                                 | Lane: stacking, sizes, label changes, added nodes, collapse, nesting |
+| `columns-nodes-comprehensive.spec.js`                                | Columns: the same for a row                                          |
+| `edges-demos.spec.js`                                                | Edges: direction, start and end, collapse, selection                 |
+| `dashboard.spec.js`                                                  | Headers and zoom buttons, and the layout after a container collapses |
+| `dashboard-*.spec.js`, `dynamic-mutations.spec.js`                   | The public API                                                       |
+| `fold-expand.spec.js`                                                | Collapse and expand in depth, automatic collapse                     |
+| `zone-double-click.spec.js`                                          | Double-click zooms to a node                                         |
+| `validation-modes.spec.js`, `issue-15-*.spec.js`                     | Validation indicators                                                |
+| `themes-grid.spec.js`, `smoke-new-demos.spec.js`, `demo-nav.spec.js` | Themes, demo pages and their navigation                              |
+| `prerender-container-sizes.spec.js`                                  | Pre-rendered data                                                    |
+| `visual-regression.spec.js`                                          | Screenshots, Chromium only                                           |
+| `canvas-helper.spec.js`                                              | The helper below                                                     |
+| `performance.spec.js`, `perf-*.spec.js`                              | Benchmarks, only with `npm run test:perf`                            |
 
-## Running Tests
+`_scratch/` holds exploratory specs that no test run includes.
 
-### Run All Tests
+## Running
+
 ```bash
-npm test
+npm test                                                     # both browsers
+npx playwright test --project=chromium                       # one browser
+npx playwright test tests/lane-nodes.spec.js                 # one file
+npm run test:single -- "part of a test name"                 # by name
+npm run test:ui                                              # interactive
+npm run test:adapter | test:foundation | test:lane | test:columns
 ```
 
-### Run Specific Node Type Tests
-```bash
-# Adapter nodes only  
-npm run test:adapter
+## Writing a test
 
-# Foundation nodes only
-npm run test:foundation
-```
-
-### Run Individual Tests
-```bash
-# Run a specific test by name
-npx playwright test --grep "should render single rectangle node"
-
-# Run tests with UI mode (interactive)
-npm run test:ui
-
-# Run tests in headed mode (see browser)
-npm run test:headed
-```
-
-### Run Tests for Specific File
-```bash
-# Run tests for the specific HTML file you mentioned
-npx playwright test tests/adapter-nodes.spec.js --project=chromium
-```
-
-## Test Data
-
-Tests use data files from `dashboard/data/`:
-- `dwh-3.json` - Adapter nodes  
-- `foundation-lane.json` - Foundation nodes
-- `test-scenarios/` - Simple test scenarios
-
-Standalone page tests:
-- Adapter node tests use `/06_adapterNodes/01_single/01_single.html`
-- Foundation node tests use `/5_nodes/11_foundation/01_single.html`
-
-## Test Structure
-
-Each test file follows this pattern:
-1. **Setup** - Navigate to dashboard and wait for initialization
-2. **Load Data** - Select appropriate test data file
-3. **Wait for Rendering** - Wait for nodes to be rendered
-4. **Assertions** - Verify node properties, styling, positioning
-
-## Debugging Tests
-
-If tests fail, you can:
-1. Run with `--headed` flag to see the browser
-2. Use `--ui` flag for interactive debugging
-3. Check console output for error messages
-4. Verify test data files exist and are valid JSON
-
-## Adding New Tests
-
-To add tests for a new node type:
-1. Create a new `.spec.js` file
-2. Follow the existing pattern with `beforeEach` setup
-3. Use the `waitForNodes` helper function
-4. Add appropriate assertions for the node type
-5. Update this README with new test commands 
+- **Locate nodes and edges with `canvas(page)` or `nodeById(page, id)`** from [`helpers/canvas.js`](./helpers/canvas.js), never page-wide. The minimap draws a copy of every node, so `page.locator('g.lane')` finds each lane twice.
+- **Compare positions with `boxOf(node)`.** The `x` and `y` attributes of a shape are relative to the node itself, so they are the same for every node of one size.
+- **Wait with `openDemo()`, `gotoAndReady()` and `settled(page)`** instead of a fixed time.
+- A collapsed container has no children in the DOM. Expect a count of 0, not hidden children.
+- For your own data, use `loadDashboard(page, data)` from [`helpers/api-hooks.js`](./helpers/api-hooks.js).
+- A test that fails through a fault in the product gets `test.fixme` with the link of its issue. Do not loosen the test.

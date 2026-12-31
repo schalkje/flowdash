@@ -66,7 +66,7 @@ The **dashboard** folder contains the production-ready FlowDash application:
 
 - **`tests/`** - Comprehensive Playwright test suite
 - **`docs/testing-strategy.md`** - Testing strategy across unit, integration, e2e, visual regression, and performance layers
-- **`tests/COMPREHENSIVE_TESTING.md`** - Lane/columns comprehensive test runner reference
+- **`tests/README.md`** - Which browser test covers what, and how to write one
 - **`dashboard/tests/PERFORMANCE_INSTRUMENTATION.md`** - How to use the built-in performance metrics
 
 ---
