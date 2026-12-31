@@ -1272,6 +1272,9 @@ export class Minimap {
       }
     } catch {}
 
+    this.state.interacting = false;
+    this.state.isHover = false;
+
     // Null out references
     this.cockpit = null;
     this.overlay = null;

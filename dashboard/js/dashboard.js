@@ -734,7 +734,7 @@ export class Dashboard {
     this._data = newDashboardData || {};
     this._writtenSettings = userSettings;
     this._data.settings = ConfigManager.mergeWithDefaults(userSettings);
-    if (shownMinimap) this._keepMinimapState(shownMinimap, userSettings.minimap || {});
+    if (shownMinimap) this._refreshMinimap(shownMinimap, userSettings.minimap);
     try {
       const fallbackRatio = this.main && this.main.divRatio ? this.main.divRatio : 16 / 9;
       if (!this._data.settings.divRatio || !(this._data.settings.divRatio > 0)) {
@@ -810,26 +810,28 @@ export class Dashboard {
   }
 
   /**
-   * A refresh keeps the minimap that is drawn, so its state goes along to the new
-   * settings, except for what the new data sets itself.
+   * A refresh keeps the state of the minimap that is drawn, except for what the new
+   * data sets itself. When that gives other settings, the minimap is removed here, and
+   * the start-up that follows a refresh draws it again if the settings ask for one.
    * @param {object} shown - minimap settings in use until now
-   * @param {object} written - minimap settings as written in the new data
+   * @param {object} [written] - minimap settings as written in the new data
    */
-  _keepMinimapState(shown, written) {
-    const minimap = this._data.settings.minimap;
-    const keep = (key) => {
-      if (written[key] === undefined) minimap[key] = shown[key];
-    };
-    keep('size');
-    keep('mode');
-    if (minimap.mode === shown.mode) {
-      keep('pinned');
-      keep('collapsed');
-    } else if (minimap.mode === 'always') {
-      // As when a minimap is made in this mode
-      minimap.pinned = true;
-      minimap.collapsed = false;
+  _refreshMinimap(shown, written) {
+    const { minimap } = this._data.settings;
+    // Data can turn the minimap off with a value such as null
+    if (minimap && typeof minimap === 'object') {
+      const keep = (key) => {
+        if (written?.[key] === undefined) minimap[key] = shown[key];
+      };
+      keep('size');
+      keep('mode');
+      if (minimap.mode === shown.mode) {
+        keep('pinned');
+        keep('collapsed');
+      }
+      if (JSON.stringify(minimap) === JSON.stringify(shown)) return;
     }
+    this.minimap.destroy();
   }
 
   /**
