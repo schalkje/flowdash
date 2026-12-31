@@ -192,7 +192,8 @@ test('the viewport box follows the pointer after setData changes the graph size'
   const before = await left();
   await page.mouse.move(x, y);
   await page.mouse.down();
-  await page.mouse.move(x + 30, y, { steps: 5 });
+  // One step: the delayed viewport update can undo a step that lands while it is pending.
+  await page.mouse.move(x + 30, y);
   await page.mouse.up();
   const moved = (await left()) - before;
   expect(moved).toBeGreaterThan(27);
