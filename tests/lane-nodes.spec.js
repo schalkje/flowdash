@@ -19,6 +19,15 @@ const MARGIN = 8;
 const lanes = (page) => canvas(page).locator('g.lane');
 const rects = (page) => canvas(page).locator('g.rect');
 
+/** Compares [width, height] pairs. Browsers may return 119.99999999999999 for 120. */
+function expectSameSizes(actual, expected) {
+  expect(actual).toHaveLength(expected.length);
+  actual.forEach(([width, height], i) => {
+    expect(width).toBeCloseTo(expected[i][0], 2);
+    expect(height).toBeCloseTo(expected[i][1], 2);
+  });
+}
+
 /** Children from top to bottom, `spacing` apart, on the vertical axis of the lane. */
 function expectStacked(children, lane, spacing = 10) {
   for (const child of children) {
@@ -121,14 +130,13 @@ test.describe('Lane nodes', () => {
 
     const before = await sizes();
     expect(before).toHaveLength(3);
-    expect(before[1]).toEqual(before[0]);
-    expect(before[2]).toEqual(before[0]);
+    expectSameSizes(before, [before[0], before[0], before[0]]);
 
     const oldLabels = await labels();
     await page.locator('#toggleLabelsBtn').click();
     await expect.poll(labels).not.toEqual(oldLabels);
     await settled(page);
-    expect(await sizes()).toEqual(before);
+    expectSameSizes(await sizes(), before);
   });
 
   test('added nodes join the stack and the lane grows', async ({ page }) => {

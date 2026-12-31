@@ -101,6 +101,9 @@ test.describe('Edges between containers', () => {
   });
 
   test('clicking an edge selects it', async ({ page }) => {
+    // Shortly after loading, the dashboard selects its outermost node and clears
+    // any other selection, so an earlier click would be undone (#58).
+    await expect(canvas(page).locator('g.dashboard > g.selected')).toHaveCount(1);
     const group = canvas(page).locator(`g.edge[id="${inside}"]`);
     await expect(group).not.toHaveClass(/\bselected\b/);
     await edge(page, inside).dispatchEvent('click');
