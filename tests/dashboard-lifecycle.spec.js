@@ -268,11 +268,14 @@ test.describe('destroy()', () => {
     });
   }
 
-  for (const [what, selector] of [
-    ['view', '#graph'],
-    ['minimap', '#graph-host .minimap-svg'],
+  for (const [what, selector, wheel] of [
+    ['view', '#graph', false],
+    ['view', '#graph', true],
+    ['minimap', '#graph-host .minimap-svg', false],
   ]) {
-    test(`ends a drag of the ${what}`, async ({ page }) => {
+    test(`ends a drag of the ${what}${wheel ? ' with a turn of the wheel' : ''}`, async ({
+      page,
+    }) => {
       const errors = collectErrors(page);
       const input = data();
       input.settings.minimap.pinned = true;
@@ -297,6 +300,12 @@ test.describe('destroy()', () => {
       await page.mouse.down();
       await page.mouse.move(x + 15, y + 10, { steps: 3 });
       await expect.poll(position).not.toEqual(before);
+      // d3 adds a turn of the wheel to the drag that is under way.
+      if (wheel) {
+        await page
+          .locator(selector)
+          .dispatchEvent('wheel', { deltaY: -20, clientX: x, clientY: y });
+      }
 
       await page.evaluate(() => window.dashboard.destroy());
       await page.mouse.move(x + 30, y + 20, { steps: 3 });
@@ -343,6 +352,74 @@ test.describe('destroy()', () => {
     const leaf = page.locator('#second-graph g[id="leaf-a1"]');
     await leaf.dispatchEvent('click');
     await expect(leaf).toHaveClass(/\bselected\b/);
+    expect(errors).toEqual([]);
+  });
+
+  test('gives shared buttons back to an older dashboard', async ({ page }) => {
+    const errors = collectErrors(page);
+    await loadDashboard(page, data());
+    await page.evaluate(async (input) => {
+      const zoomIn = document.createElement('button');
+      zoomIn.id = 'zoom-in';
+      document.body.appendChild(zoomIn);
+      // Both in the same container, so they share the fullscreen button too.
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.id = 'beside';
+      svg.setAttribute('width', '400');
+      svg.setAttribute('height', '300');
+      document.getElementById('graph-host').appendChild(svg);
+
+      window.first = new window.flowDashboard.Dashboard(input);
+      await window.first.initialize('#graph');
+      window.second = new window.flowDashboard.Dashboard(input);
+      await window.second.initialize('#beside');
+      window.calls = [];
+      for (const name of ['first', 'second']) {
+        window[name].zoomIn = () => window.calls.push(name);
+      }
+    }, data());
+    const zoomIn = page.locator('#zoom-in');
+    const fullscreen = page.locator('#graph-host .fullscreen-toggle');
+
+    await zoomIn.dispatchEvent('click');
+    await page.evaluate(() => window.second.destroy());
+    await zoomIn.dispatchEvent('click');
+    expect(await page.evaluate(() => window.calls)).toEqual(['second', 'first']);
+    await fullscreen.dispatchEvent('click');
+    await expect(canvas(page)).toHaveClass(/flowdash-fullscreen/);
+    await fullscreen.dispatchEvent('click');
+    await expect(canvas(page)).not.toHaveClass(/flowdash-fullscreen/);
+
+    await page.evaluate(() => window.first.destroy());
+    await zoomIn.dispatchEvent('click');
+    expect(await page.evaluate(() => window.calls)).toEqual(['second', 'first']);
+    await expect(fullscreen).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
+  test('keeps late zoom calls away from a new dashboard', async ({ page }) => {
+    const errors = collectErrors(page);
+    await loadDashboard(page, data());
+    const kept = await page.evaluate(async (input) => {
+      const old = window.dashboard;
+      const node = old.main.root.getNode('leaf-a1');
+      old.destroy();
+      await window.buildDashboard(input);
+      const element = window.dashboard.main.svg.node();
+      const before = String(element.__zoom);
+      const box = { x: 500, y: 500, width: 10, height: 10 };
+      await old.panToBounds(null);
+      await old.panToBounds(box, { animate: false });
+      old.zoomToBoundingBox(box);
+      old.zoomToNode(node);
+      old.zoomToRoot();
+      old.zoomIn();
+      old.zoomOut();
+      old.zoomReset();
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      return { before, after: String(element.__zoom) };
+    }, data());
+    expect(kept.after).toBe(kept.before);
     expect(errors).toEqual([]);
   });
 
@@ -411,6 +488,20 @@ test.describe('The first selection after loading', () => {
         page.evaluate(() => window.dashboard.main.transform.k / window.dashboard.main.fitK),
       )
       .toBeCloseTo(1, 1);
+
+  test('keeps a node that was clicked a moment before', async ({ page }) => {
+    await loadHeld(page);
+    // The click selects the node after 250 ms, and the first selection comes before that.
+    await page.evaluate(() => {
+      const leaf = document.querySelector('#graph g[id="leaf-a1"]');
+      leaf.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      window.releaseFirstSelection();
+    });
+    await page.waitForFunction(() => window.firstSelectionDone >= 2);
+    await expect(nodeById(page, 'leaf-a1')).toHaveClass(/\bselected\b/);
+    await expect(outermost(page)).toHaveCount(0);
+    await expectWholeGraph(page);
+  });
 
   test('keeps an edge that was clicked before', async ({ page }) => {
     await loadHeld(page);

@@ -9,9 +9,9 @@ export function endZoomGesture(element) {
   const gesture = element.__zooming;
   if (!gesture) return;
   delete element.__zooming;
-  if (gesture.wheel) {
-    clearTimeout(gesture.wheel);
-  } else if (gesture.mouse) {
+  clearTimeout(gesture.wheel);
+  // Set for a drag, and for a wheel turn without one, where this changes nothing
+  if (gesture.mouse) {
     d3.select(window).on('mousemove.zoom mouseup.zoom', null);
     d3.dragEnable(window);
   }

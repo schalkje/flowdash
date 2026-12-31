@@ -215,9 +215,9 @@ dashboard = createAndInitDashboard(otherData, '#graph');
 
 - **Removed:** the drawing in the SVG, the minimap, the loading overlay, the fullscreen button, and every listener, timer and simulation of this dashboard. Handlers added with `on()` and `setNodeClickCallback()` are dropped too.
 - **Kept:** the SVG element itself, and the styles `position` and `overflow` that the dashboard set on the element around it.
-- Other dashboards on the page are not affected.
+- Other dashboards on the page are not affected. A zoom or fullscreen button that several dashboards use goes back to the one that had it before.
 - It can be called more than once, and while `initialize()` or `setData()` is still running. That work then stops, and its promise resolves.
-- A destroyed dashboard cannot be used again: `initialize()` and `setData()` do nothing and log a warning. Create a new one.
+- A destroyed dashboard cannot be used again: `initialize()` and `setData()` do nothing and log a warning, and zoom calls no longer change the page. Create a new one.
 
 To show other data in the same dashboard, use `setData()`. That does not need `destroy()`.
 

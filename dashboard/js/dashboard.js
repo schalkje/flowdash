@@ -19,6 +19,38 @@ class DashboardDestroyedError extends Error {}
 /** The dashboard that uses an SVG element now. A page may put a new one in the same element. */
 const dashboardOfSvg = new WeakMap();
 
+/**
+ * Buttons that several dashboards can use: the zoom buttons of the page, and the
+ * fullscreen button of dashboards in one container. The newest dashboard has the
+ * button; when that one is destroyed, the one before it gets it back.
+ */
+const buttonClaims = new WeakMap();
+
+/**
+ * @param {Element} button
+ * @param {Dashboard} dashboard
+ * @param {{ take: () => void, has: () => boolean, drop: () => void }} claim - `take`
+ *   sets the dashboard's handler on the button, `has` tells whether it is still the
+ *   one set, and `drop` runs when no other dashboard wants the button.
+ * @returns {() => void} Gives the button up
+ */
+function claimButton(button, dashboard, claim) {
+  const others = () =>
+    (buttonClaims.get(button) || []).filter(
+      // Leave out a dashboard whose SVG was taken over by a newer one.
+      ({ owner }) => owner !== dashboard && dashboardOfSvg.get(owner.main.svg.node()) === owner,
+    );
+  buttonClaims.set(button, [...others(), { owner: dashboard, claim }]);
+  claim.take();
+  return () => {
+    const left = others();
+    buttonClaims.set(button, left);
+    if (!claim.has()) return;
+    if (left.length) left[left.length - 1].claim.take();
+    else claim.drop();
+  };
+}
+
 export class Dashboard {
   constructor(dashboardData) {
     this._isInitialized = false;
@@ -121,8 +153,8 @@ export class Dashboard {
     this._isDestroyed = false;
     // Handlers put on elements that outlive a data update or the dashboard itself
     this._onBackgroundDblClick = null;
-    this._pageButtonHandlers = [];
-    this._fullscreen = null;
+    this._releaseButtons = [];
+    this._onFullscreenResize = null;
 
     // Click delay timer to differentiate single click from double click
     this._clickDelayTimer = null;
@@ -834,12 +866,9 @@ export class Dashboard {
     this.onNodeClick = null;
 
     window.removeEventListener('resize', this._onWindowResize);
-    this._pageButtonHandlers.forEach(({ button, handler }) => {
-      // A newer dashboard may have taken the button over.
-      if (button.on('click') === handler) button.on('click', null);
-    });
-    this._pageButtonHandlers = [];
-    this._destroyFullscreenToggle();
+    window.removeEventListener('resize', this._onFullscreenResize);
+    this._releaseButtons.forEach((release) => release());
+    this._releaseButtons = [];
 
     const { svg, container, root } = this.main;
     if (root) {
@@ -856,6 +885,13 @@ export class Dashboard {
     const element = svg.node();
     element.removeEventListener('dblclick', this._onBackgroundDblClick);
     container?.remove();
+    // From here on, a late call such as zoomIn() acts on an element of its own, and
+    // never on the page's SVG, which a new dashboard may be using by then.
+    this.main.svg = d3
+      .create('svg:svg')
+      .attr('width', this.main.width)
+      .attr('height', this.main.height)
+      .property('__zoom', d3.zoomIdentity);
     // The rest is shared by every dashboard in this SVG, so leave it to a newer one.
     if (dashboardOfSvg.get(element) !== this) return;
     dashboardOfSvg.delete(element);
@@ -1446,18 +1482,21 @@ export class Dashboard {
       updateIcon();
     };
 
-    button.onclick = toggle;
-    this._fullscreen = { host, button, toggle, onResize };
-    updateIcon();
-  }
-
-  _destroyFullscreenToggle() {
-    if (!this._fullscreen) return;
-    const { host, button, toggle, onResize } = this._fullscreen;
-    this._fullscreen = null;
-    window.removeEventListener('resize', onResize);
-    // A newer dashboard beside the same SVG reuses the button with its own handler.
-    if (button.onclick === toggle) host.remove();
+    this._onFullscreenResize = onResize;
+    this._releaseButtons.push(
+      claimButton(button, this, {
+        take: () => {
+          button.onclick = toggle;
+          button.classList.toggle(
+            'fullscreen-active',
+            this.main.svg.classed('flowdash-fullscreen'),
+          );
+          updateIcon();
+        },
+        has: () => button.onclick === toggle,
+        drop: () => host.remove(),
+      }),
+    );
   }
 
   applyResizePreserveZoom() {
@@ -2143,8 +2182,13 @@ export class Dashboard {
     const onPageButton = (selector, handler) => {
       const button = d3.select(selector);
       if (button.empty()) return;
-      button.on('click', handler);
-      this._pageButtonHandlers.push({ button, handler });
+      this._releaseButtons.push(
+        claimButton(button.node(), this, {
+          take: () => button.on('click', handler),
+          has: () => button.on('click') === handler,
+          drop: () => button.on('click', null),
+        }),
+      );
     };
     onPageButton('#zoom-in', () => this.zoomIn(dashboard));
     onPageButton('#zoom-out', () => this.zoomOut(dashboard));
@@ -2531,6 +2575,7 @@ export class Dashboard {
    * @returns {Promise<void>}
    */
   async panToBounds(bbox, { animate = true, padding = 0 } = {}) {
+    if (this._isDestroyed) return;
     if (!bbox) throw new Error('flowdash.panToBounds: bbox is required');
     if (!this.main?.svg) return;
     const k = this.main.transform.k || 1;
@@ -2865,7 +2910,8 @@ export class Dashboard {
   zoomToRootAfterLoading() {
     const { root } = this.main;
     if (this._isDestroyed || !root) return;
-    if (this.hasSelection()) {
+    // A click on a node selects it after a short delay, so one can still be pending.
+    if (this._clickDelayTimer || this.hasSelection()) {
       this.zoomToBoundingBox(this.computeSaneNodeBoundingBox(root));
     } else {
       this.handleNodeDblClick(root, null);
