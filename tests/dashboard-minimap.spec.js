@@ -57,3 +57,86 @@ test('repeated setData removes stale minimaps and keeps the live one', async ({ 
   }
   expect(await original.evaluate((node) => node.isConnected)).toBe(true);
 });
+
+/**
+ * Follows the url(#id) references of a minimap the way the browser does: the
+ * first match in the document wins, whichever dashboard it belongs to.
+ */
+function viewportState(cockpit) {
+  return cockpit.evaluate((node) => {
+    const resolve = (selector, attribute) => {
+      const value = node.querySelector(selector)?.getAttribute(attribute);
+      return value ? document.getElementById(value.match(/#([^)"']+)/)[1]) : null;
+    };
+    const box = (element) =>
+      ['x', 'y', 'width', 'height'].map((name) => Number(element.getAttribute(name)));
+    const mask = resolve('.eye', 'mask');
+    const clip = resolve('.minimap-color', 'clip-path');
+    const filter = resolve('.minimap-gray', 'filter');
+    return {
+      iris: box(node.querySelector('.iris')),
+      mask: box(mask.querySelector('.minimap-pupil')),
+      clip: clip && box(clip.querySelector('rect')),
+      ownReferences: [mask, clip, filter].filter(Boolean).map((element) => node.contains(element)),
+    };
+  });
+}
+
+for (const theme of ['light', 'cyberpunk']) {
+  test(`each minimap highlights its own viewport (${theme})`, async ({ page }) => {
+    await loadDashboard(page, data());
+    await page.evaluate(
+      async ({ one, two, themeName }) => {
+        // The minimap reads the theme when it is built.
+        document.documentElement.setAttribute('data-theme', themeName);
+        await window.buildDashboard(one);
+        const host = document.createElement('div');
+        host.innerHTML = '<svg id="second-graph" class="canvas" width="800" height="600"></svg>';
+        host.id = 'second-host';
+        document.body.appendChild(host);
+        window.second = new window.flowDashboard.Dashboard(two);
+        await window.second.initialize('#second-graph');
+      },
+      { one: data('One'), two: data('Two'), themeName: theme },
+    );
+    const first = page.locator('#graph-host .zoom-cockpit');
+    const second = page.locator('#second-host .zoom-cockpit');
+    await expect(first.locator('.iris')).toHaveCount(1);
+    await expect(second.locator('.iris')).toHaveCount(1);
+    await expect(second.locator('.minimap-color')).toHaveCount(theme === 'cyberpunk' ? 1 : 0);
+    const firstBefore = await viewportState(first);
+    const secondBefore = await viewportState(second);
+
+    await page.evaluate(() => {
+      const { svg, zoom } = window.second.main;
+      svg.call(zoom.transform, window.d3.zoomIdentity.translate(60, 40).scale(2));
+    });
+
+    await expect
+      .poll(async () => (await viewportState(second)).iris)
+      .not.toEqual(secondBefore.iris);
+    const after = await viewportState(second);
+    expect(after.mask).toEqual(after.iris);
+    if (theme === 'cyberpunk') expect(after.clip).toEqual(after.iris);
+    expect(after.ownReferences).not.toContain(false);
+    expect(await viewportState(first)).toEqual(firstBefore);
+  });
+}
+
+test('a rebuild that fails does not leave the old minimap behind', async ({ page }) => {
+  await loadDashboard(page, data());
+  const cockpit = page.locator('#graph-host .zoom-cockpit');
+  await expect(cockpit).toHaveCount(1);
+
+  const failed = await page.evaluate(async (input) => {
+    delete input.edges;
+    try {
+      await window.buildDashboard(input);
+      return false;
+    } catch {
+      return true;
+    }
+  }, data('Broken'));
+  expect(failed).toBe(true);
+  await expect(cockpit).toHaveCount(0);
+});

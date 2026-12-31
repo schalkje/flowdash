@@ -771,6 +771,8 @@ export class Dashboard {
 
     const div = this.initializeSvg(mainDivSelector);
     this.main.svg = div.svg;
+    // Remove a previous dashboard's minimap now, so it is gone even if loading fails.
+    this.cleanupOrphanedElements();
     // SVG is now in the DOM; this is the earliest moment the user can see
     // anything dashboard-related. Capture as firstPaintMs.
     this.performanceMetrics.paintMetrics.firstPaintMs = performance.now() - t0;

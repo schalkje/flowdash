@@ -1,5 +1,7 @@
 import { getBoundingBoxRelativeToParent } from './utils.js';
 
+let nextInstanceId = 1;
+
 export class Minimap {
   constructor(dashboard) {
     this.dashboard = dashboard;
@@ -47,6 +49,12 @@ export class Minimap {
     this.state = { showTimer: null, hideTimer: null, interacting: false, wheelTimer: null };
 
     this._isInitialized = false;
+
+    // url(#id) takes the first match in the document, so ids must differ per minimap.
+    const instanceId = nextInstanceId++;
+    this.fadeMaskId = `fade-mask-${instanceId}`;
+    this.pupilClipId = `pupil-clip-${instanceId}`;
+    this.desaturateId = `mm-desaturate-${instanceId}`;
   }
 
   getActiveThemeName() {
@@ -914,10 +922,10 @@ export class Minimap {
     const themeName = this.getActiveThemeName();
     this.useDesaturateLayering = themeName === 'cyberpunk';
     if (this.useDesaturateLayering) {
-      const filt = defs.append('filter').attr('id', 'mm-desaturate');
+      const filt = defs.append('filter').attr('id', this.desaturateId);
       filt.append('feColorMatrix').attr('type', 'saturate').attr('values', 0);
       // ClipPath for colored pupil region
-      const pupilClip = defs.append('clipPath').attr('id', 'pupil-clip');
+      const pupilClip = defs.append('clipPath').attr('id', this.pupilClipId);
       pupilClip
         .append('rect')
         .attr('id', 'pupil-clip-rect')
@@ -926,7 +934,7 @@ export class Minimap {
         .attr('width', this.eye.width)
         .attr('height', this.eye.height);
     }
-    const eye = defs.append('mask').attr('id', 'fade-mask');
+    const eye = defs.append('mask').attr('id', this.fadeMaskId);
     eye
       .append('rect')
       .attr('id', 'eyeball')
@@ -957,11 +965,11 @@ export class Minimap {
       this.grayGroup = this.svg
         .append('g')
         .attr('class', 'minimap minimap-gray')
-        .attr('filter', 'url(#mm-desaturate)');
+        .attr('filter', `url(#${this.desaturateId})`);
       this.colorGroup = this.svg
         .append('g')
         .attr('class', 'minimap minimap-color')
-        .attr('clip-path', 'url(#pupil-clip)');
+        .attr('clip-path', `url(#${this.pupilClipId})`);
     }
 
     this.svg
@@ -971,7 +979,7 @@ export class Minimap {
       .attr('height', contentBBox.height)
       .attr('x', contentBBox.x)
       .attr('y', contentBBox.y)
-      .attr('mask', 'url(#fade-mask)');
+      .attr('mask', `url(#${this.fadeMaskId})`);
 
     this.svg
       .append('rect')
