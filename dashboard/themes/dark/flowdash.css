@@ -7,6 +7,7 @@
   --fd-accent: #6bb6ff; /* cool accent for focus */
   --fd-border: #2a3342; /* structural lines */
   --fd-edge: #5c6a82; /* edges/links */
+  --fd-selection: #ff7ad9; /* border of the selected node; differs from every status border */
 
   /* Validation-indicator tokens — dark theme: brighter reds for contrast,
      muted tape so it doesn't burn the eye on a dark canvas. */
@@ -198,10 +199,6 @@ text,
 }
 
 /* selection emphasis */
-.selected .shape {
-  stroke: var(--fd-accent);
-  stroke-width: 2.5px;
-}
 
 /* Container node state theming
    - Expanded: toned down for adapters/marts/foundations only (no animations)
@@ -451,4 +448,11 @@ text,
 .rect[status='Disabled'] text,
 .node[status='Disabled'] text {
   fill: #7a8290 !important;
+}
+
+/* Border of the selected node. Last in the file and with [status], so that it wins
+   from the status rules above; with >, so that it skips nodes inside a container. */
+.selected > .shape[status] {
+  stroke: var(--fd-selection) !important;
+  stroke-width: 2.5px !important;
 }

@@ -7,6 +7,7 @@
   --fd-accent: #ff00e5;
   --fd-border: #2b2a3a;
   --fd-edge: #00e5ff;
+  --fd-selection: #ffffff; /* border of the selected node; differs from every status border */
   --fd-glow1: #ff00e5;
   --fd-glow2: #00e5ff;
   --fd-neon-green: #00ffa8;
@@ -271,8 +272,7 @@ text,
   fill: var(--fd-text) !important;
 }
 
-.container-shape.selected,
-.rect.shape.selected {
+.container-shape.selected {
   box-shadow:
     0 0 0 1px var(--fd-accent),
     0 0 20px rgba(255, 0, 229, 0.4);
@@ -731,4 +731,11 @@ text,
   > .header-background {
   fill-opacity: 0.88 !important;
   stroke-opacity: 0.8 !important;
+}
+
+/* Border of the selected node. Last in the file and with [status], so that it wins
+   from the status rules above; with >, so that it skips nodes inside a container. */
+.selected > .shape[status] {
+  stroke: var(--fd-selection) !important;
+  stroke-width: 3px !important;
 }

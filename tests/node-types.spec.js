@@ -96,7 +96,6 @@ test.describe('Selection', () => {
   });
 
   test('a selected node with status Unknown has the selection border', async ({ page }) => {
-    test.fixme(true, 'The status border wins: https://github.com/schalkje/flowdash/issues/37');
     await openDemo(page, '/04_laneNodes/01_simple-tests/01_default-mode/default-mode.html');
     const stroke = (id) =>
       nodeById(page, id)

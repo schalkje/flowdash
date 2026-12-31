@@ -7,6 +7,7 @@
   --fd-accent: #7ab8ff;
   --fd-border: rgba(255, 255, 255, 0.5);
   --fd-edge: #8fd3ff;
+  --fd-selection: #ff7ad9; /* border of the selected node; differs from every status border */
 
   /* Validation-state palette — glassmorphism: soft frosted hues. */
   --fd-validation-state-error: #ff6b7a;
@@ -443,4 +444,11 @@ text,
 }
 .status-indicator.warning {
   fill: rgba(245, 158, 11, 1) !important;
+}
+
+/* Border of the selected node. Last in the file and with [status], so that it wins
+   from the status rules above; with >, so that it skips nodes inside a container. */
+.selected > .shape[status] {
+  stroke: var(--fd-selection) !important;
+  stroke-width: 3px !important;
 }

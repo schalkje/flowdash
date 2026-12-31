@@ -8,6 +8,7 @@
   --fd-accent: #414197; /* rgb(65,65,151) */
   --fd-border: #d3d3d3; /* keep neutral default; override per-component below */
   --fd-edge: #7795d1;
+  --fd-selection: #c2188f; /* border of the selected node; differs from every status border */
 
   /* Radius and shadows */
   --fd-radius: 4px;
@@ -184,12 +185,6 @@ text,
 }
 
 /* Selection, placeholders, points */
-.selected .shape {
-  stroke: #3535af;
-  stroke-opacity: 1;
-  stroke-width: 3;
-  opacity: 0.8;
-}
 .placeholder {
   stroke: red;
   stroke-opacity: 1;
@@ -518,4 +513,13 @@ text,
 .rect[status='Disabled'] text,
 .node[status='Disabled'] text {
   fill: #666666 !important;
+}
+
+/* Border of the selected node. Last in the file and with [status], so that it wins
+   from the status rules above; with >, so that it skips nodes inside a container. */
+.selected > .shape[status] {
+  stroke: var(--fd-selection) !important;
+  stroke-opacity: 1;
+  stroke-width: 3px !important;
+  opacity: 0.8;
 }

@@ -7,6 +7,7 @@
   --fd-accent: #00ff66;
   --fd-border: #1a3b1a;
   --fd-edge: #2cff88;
+  --fd-selection: #ffffff; /* border of the selected node; differs from every status border */
   --fd-amber: #ffd166;
   --fd-cyan: #6fffe9;
   --fd-red: #ff4d4d;
@@ -363,10 +364,6 @@ text,
 }
 
 /* Selection */
-.selected .shape {
-  stroke: var(--fd-accent) !important;
-  stroke-width: 2.5px !important;
-}
 
 /* Container node state theming
    - Expanded (default): toned down vs base nodes, no animations
@@ -745,4 +742,11 @@ text,
 .node[status='Disabled'] text {
   fill: var(--fd-muted) !important;
   text-shadow: none !important;
+}
+
+/* Border of the selected node. Last in the file and with [status], so that it wins
+   from the status rules above; with >, so that it skips nodes inside a container. */
+.selected > .shape[status] {
+  stroke: var(--fd-selection) !important;
+  stroke-width: 2.5px !important;
 }
