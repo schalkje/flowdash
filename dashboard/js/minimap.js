@@ -2,6 +2,14 @@ import { getBoundingBoxRelativeToParent } from './utils.js';
 
 let nextInstanceId = 1;
 
+/**
+ * Removes the selection from a copy of the canvas. The minimap is not redrawn
+ * when the selection changes, so it would keep showing an old one.
+ */
+function clearSelection(clone) {
+  clone.querySelectorAll('.selected').forEach((element) => element.classList.remove('selected'));
+}
+
 export class Minimap {
   constructor(dashboard) {
     this.dashboard = dashboard;
@@ -1077,6 +1085,8 @@ export class Minimap {
       if (sourceNode) {
         const grayClone = sourceNode.cloneNode(true);
         const colorClone = sourceNode.cloneNode(true);
+        clearSelection(grayClone);
+        clearSelection(colorClone);
         this.grayGroup.node().appendChild(grayClone);
         this.colorGroup.node().appendChild(colorClone);
       }
@@ -1085,7 +1095,10 @@ export class Minimap {
       const clone = sourceNode ? sourceNode.cloneNode(true) : null;
       const minimap = this.svg.select('.minimap');
       minimap.selectAll('*').remove();
-      if (clone) minimap.node().appendChild(clone);
+      if (clone) {
+        clearSelection(clone);
+        minimap.node().appendChild(clone);
+      }
       this.container = d3.select(clone);
       if (this.container) this.container.attr('transform', null);
     }
