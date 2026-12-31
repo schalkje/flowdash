@@ -94,6 +94,8 @@ async function main() {
       const t = msg.text();
       if (t.startsWith('🎨') || t.startsWith('✅') || t.startsWith('⚠️')) {
         console.log('[browser]', t);
+      } else if (t.startsWith('flowdash:')) {
+        console.warn(t);
       }
     });
 

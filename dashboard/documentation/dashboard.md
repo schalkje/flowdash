@@ -219,7 +219,7 @@ dashboard = createAndInitDashboard(otherData, '#graph');
 - It can be called more than once, and while `initialize()` or `setData()` is still running. That work then stops, and its promise resolves.
 - A destroyed dashboard cannot be used again: `initialize()` and `setData()` do nothing and log a warning, and the other methods that change something do nothing. Create a new one.
 
-To show other data in the same dashboard, use `setData()`. That does not need `destroy()`.
+To show other data in the same dashboard, use `setData()`. That does not need `destroy()`. Going from data without `settings.minimap` to other data without it, the minimap keeps the mode, pin, collapsed state and size it has at that moment.
 
 ## Configuration Highlights
 

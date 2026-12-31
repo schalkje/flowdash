@@ -117,6 +117,29 @@ test.describe('Layout with pre-rendered data', () => {
     expect(warnings).toEqual([]);
   });
 
+  test('an older file is accepted by createAndInitDashboard with settings as its third argument', async ({
+    page,
+  }) => {
+    data.settings.nodeSpacing = { horizontal: 20 };
+    data.settings.prerenderMetadata.fingerprint = '43acf37b'; // as the older generator made it
+    data.settings.showCenterMark = false;
+    const baked = data.nodes[0].prerender;
+    await loadDashboard(page, baselineData());
+    const settings = await page.evaluate(async (d) => {
+      const third = { showCenterMark: true };
+      window.dashboard = window.flowDashboard.createAndInitDashboard(d, '#graph', third);
+      await window.dashboard.afterRender();
+      return window.dashboard.data.settings;
+    }, data);
+    await settled(page);
+    expect(warnings).toEqual([]);
+    const { boxes } = await readLayout(page);
+    expect(boxes[data.nodes[0].id].slice(2)).toEqual([baked.width, baked.height]);
+    // The third argument goes before the data, and the defaults fill in the rest.
+    expect(settings.showCenterMark).toBe(true);
+    expect(settings.nodeSpacing).toEqual({ horizontal: 20, vertical: 10 });
+  });
+
   for (const [name, change] of [
     ['accepted', () => {}],
     ['outdated', outdate],

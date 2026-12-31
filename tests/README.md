@@ -20,7 +20,8 @@ Playwright tests for the demo pages and the dashboard. The strategy, the other t
 | `zone-double-click.spec.js`                                          | Double-click zooms to a node                                         |
 | `validation-modes.spec.js`, `issue-15-*.spec.js`                     | Validation indicators                                                |
 | `themes-grid.spec.js`, `smoke-new-demos.spec.js`, `demo-nav.spec.js` | Themes, demo pages and their navigation                              |
-| `prerender-container-sizes.spec.js`                                  | Pre-rendered data                                                    |
+| `prerender-*.spec.js`                                                | Pre-rendered data, and generating it                                 |
+| `settings-defaults.spec.js`                                          | The default settings stay apart from those of a dashboard            |
 | `visual-regression.spec.js`                                          | Screenshots, Chromium only                                           |
 | `canvas-helper.spec.js`                                              | The helper below                                                     |
 | `performance.spec.js`, `perf-*.spec.js`                              | Benchmarks, only with `npm run test:perf`                            |
