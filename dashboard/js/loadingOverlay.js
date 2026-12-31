@@ -104,7 +104,15 @@ export class LoadingOverlay {
     const containers = [this.el?.parentElement, this.ownContainer];
     this.el?.remove();
     containers.forEach((container) => {
-      if (container && !container.children.length) container.remove();
+      if (!container) return;
+      const others = [...container.children];
+      if (!others.length) {
+        container.remove();
+      } else if (others.every((other) => other.style.display === 'none')) {
+        // Nothing is shown in it now, so it must not cover the page.
+        container.style.display = 'none';
+        container.style.pointerEvents = 'none';
+      }
     });
     this.el = null;
     this.dotsEl = null;

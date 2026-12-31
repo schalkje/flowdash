@@ -355,6 +355,139 @@ test.describe('destroy()', () => {
     expect(errors).toEqual([]);
   });
 
+  test('does not leave a loading layer over another dashboard', async ({ page }) => {
+    await loadDashboard(page, data());
+    const layer = await page.evaluate(async (input) => {
+      const copy = () => JSON.parse(JSON.stringify(input));
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.id = 'beside';
+      svg.setAttribute('width', '400');
+      svg.setAttribute('height', '300');
+      document.getElementById('graph-host').appendChild(svg);
+      const second = new window.flowDashboard.Dashboard(copy());
+      await second.initialize('#beside');
+      await second.setData(copy());
+      await window.dashboard.setData(copy());
+      // Both overlays are in one container now. Wait until both are hidden.
+      const shown = () =>
+        [...document.querySelectorAll('.flowdash-loading-container')].filter(
+          (element) => element.style.display !== 'none' && element.style.pointerEvents !== 'none',
+        ).length;
+      while (shown()) await new Promise((resolve) => setTimeout(resolve, 100));
+
+      window.dashboard.showLoading();
+      const during = shown();
+      window.dashboard.destroy();
+      return { during, after: shown() };
+    }, data());
+    expect(layer).toEqual({ during: 1, after: 0 });
+  });
+
+  test('makes late calls do nothing, however early it came', async ({ page }) => {
+    await page.goto(FIXTURE_URL);
+    await page.waitForFunction(() => typeof window.buildDashboard === 'function');
+    const result = await page.evaluate(async (input) => {
+      const copy = () => JSON.parse(JSON.stringify(input));
+      const box = { x: 0, y: 0, width: 10, height: 10 };
+      const calls = {
+        zoomIn: [],
+        zoomOut: [],
+        zoomReset: [],
+        zoomToRoot: [],
+        zoomToNodeById: ['leaf-a1'],
+        zoomToBoundingBox: [box],
+        deselectAll: [],
+        getSelectedNodes: [],
+        getStructure: [],
+        getNodeBounds: ['leaf-a1'],
+        getDatasetNodeIds: ['ds-shared'],
+        updateNodeStatus: ['leaf-a1', 'Ready'],
+        updateDatasetStatus: ['ds-shared', 'Ready'],
+        updateNodeStatuses: [[{ id: 'leaf-a1', status: 'Ready' }]],
+        setStatusToNodeById: ['leaf-a1', 'Ready'],
+        setNodeClass: ['leaf-a1', 'late', true],
+        setValidationMode: ['icon'],
+        setValidationLoudError: [true],
+        setValidationIndicatorSize: [12],
+        clearValidationStateById: ['leaf-a1', 'left'],
+        showLoading: [],
+        hideLoading: [],
+        panToBounds: [box],
+        revealNode: ['leaf-a1'],
+        removeNode: ['leaf-a1'],
+        addNode: ['lane-a', { id: 'late', label: 'late', type: 'node' }],
+        batch: [() => {}],
+      };
+      const problems = [];
+      let pause = 0;
+      for (let reached = true; reached; pause += 1) {
+        const dashboard = new window.flowDashboard.Dashboard(copy());
+        const wait = dashboard._yieldToMain;
+        let count = 0;
+        reached = false;
+        dashboard._yieldToMain = function () {
+          const waiting = wait.call(this);
+          count += 1;
+          if (count === pause) {
+            reached = true;
+            this.destroy();
+          }
+          return waiting;
+        };
+        const loading = dashboard.initialize('#graph');
+        // The first time at once, before any pause.
+        if (pause === 0) {
+          reached = true;
+          dashboard.destroy();
+        }
+        await loading;
+        dashboard.destroy();
+        for (const [name, args] of Object.entries(calls)) {
+          try {
+            await dashboard[name](...args);
+          } catch (error) {
+            problems.push(`pause ${pause}, ${name}: ${error.message}`);
+          }
+        }
+      }
+      return { pauses: pause, problems };
+    }, data());
+    expect(result.problems).toEqual([]);
+    expect(result.pauses).toBeGreaterThan(4);
+    expect(await leftovers(page)).toEqual(NOTHING);
+  });
+
+  test('keeps what the page supplied: the viewBox and the fullscreen button', async ({ page }) => {
+    await page.goto(FIXTURE_URL);
+    await page.waitForFunction(() => typeof window.buildDashboard === 'function');
+    const sizes = await page.evaluate(async (input) => {
+      const host = document.createElement('div');
+      host.style.width = '600px';
+      host.innerHTML = `<svg id="own" viewBox="0 0 1200 800" style="width: 100%"></svg>
+        <div class="fullscreen-overlay"><button class="fullscreen-toggle">Full</button></div>`;
+      document.body.appendChild(host);
+      const measured = [];
+      for (let i = 0; i < 2; i += 1) {
+        const dashboard = new window.flowDashboard.Dashboard(JSON.parse(JSON.stringify(input)));
+        await dashboard.initialize('#own');
+        // A refresh must not take the dashboard's own viewBox for the page's.
+        await dashboard.setData(JSON.parse(JSON.stringify(input)));
+        measured.push([dashboard.main.width, dashboard.main.height]);
+        dashboard.destroy();
+      }
+      return measured;
+    }, data());
+    expect(sizes).toEqual([
+      [600, 400],
+      [600, 400],
+    ]);
+    await expect(page.locator('#own')).toHaveAttribute('viewBox', '0 0 1200 800');
+    const button = page.locator('.fullscreen-overlay > .fullscreen-toggle');
+    await expect(button).toHaveText('Full');
+    await button.dispatchEvent('click');
+    await expect(page.locator('#own')).not.toHaveClass(/flowdash-fullscreen/);
+  });
+
   test('gives shared buttons back to an older dashboard', async ({ page }) => {
     const errors = collectErrors(page);
     await loadDashboard(page, data());

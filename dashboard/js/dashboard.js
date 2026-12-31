@@ -19,6 +19,59 @@ class DashboardDestroyedError extends Error {}
 /** The dashboard that uses an SVG element now. A page may put a new one in the same element. */
 const dashboardOfSvg = new WeakMap();
 
+/** The `viewBox` that the page gave an SVG, or null, from before a dashboard replaced it. */
+const pageViewBox = new WeakMap();
+
+/** What flowdash added for the fullscreen button. A page can also supply these elements. */
+const ownFullscreenElements = new WeakSet();
+
+/**
+ * The public methods that change something. A page can still call them after destroy(),
+ * for example from a timer, and then they do nothing. `initialize()` and `setData()`
+ * check it themselves, as they also warn.
+ */
+const CHANGING_METHODS = [
+  'clearSelectionBoundingBox',
+  'clearValidationStateById',
+  'deselectAll',
+  'handleNodeDblClick',
+  'hideLoading',
+  'initializeEmbeddedMinimap',
+  'renderSelectionBoundingBox',
+  'selectNode',
+  'setLoadingMessage',
+  'setLoadingStage',
+  'setNodeClass',
+  'setNodeClickCallback',
+  'setProgress',
+  'setStatusToNodeById',
+  'setValidationIndicatorSize',
+  'setValidationLoudError',
+  'setValidationMode',
+  'setValidationStateById',
+  'showLoading',
+  'updateDatasetStatus',
+  'updateNodeStatus',
+  'updateStatusBasedCollapse',
+  'zoomIn',
+  'zoomOut',
+  'zoomRandom',
+  'zoomReset',
+  'zoomToBoundingBox',
+  'zoomToNode',
+  'zoomToNodeById',
+  'zoomToRoot',
+];
+const CHANGING_ASYNC_METHODS = [
+  'addEdge',
+  'addNode',
+  'batch',
+  'panToBounds',
+  'removeEdge',
+  'removeNode',
+  'revealNode',
+];
+
 /**
  * Buttons that several dashboards can use: the zoom buttons of the page, and the
  * fullscreen button of dashboards in one container. The newest dashboard has the
@@ -857,6 +910,9 @@ export class Dashboard {
   destroy() {
     if (this._isDestroyed || !this.mainDivSelector) return;
     this._isDestroyed = true;
+    for (const name of CHANGING_METHODS) this[name] = () => {};
+    for (const name of CHANGING_ASYNC_METHODS) this[name] = async () => {};
+    this.updateNodeStatuses = async () => ({ applied: 0, missing: [] });
 
     clearTimeout(this._clickDelayTimer);
     this._clickDelayTimer = null;
@@ -885,8 +941,8 @@ export class Dashboard {
     const element = svg.node();
     element.removeEventListener('dblclick', this._onBackgroundDblClick);
     container?.remove();
-    // From here on, a late call such as zoomIn() acts on an element of its own, and
-    // never on the page's SVG, which a new dashboard may be using by then.
+    // Work that was already under way ends on an element of its own, and never on the
+    // page's SVG, which a new dashboard may be using by then.
     this.main.svg = d3
       .create('svg:svg')
       .attr('width', this.main.width)
@@ -896,7 +952,8 @@ export class Dashboard {
     if (dashboardOfSvg.get(element) !== this) return;
     dashboardOfSvg.delete(element);
     endZoomGesture(element);
-    svg.interrupt().on('.zoom', null).attr('viewBox', null);
+    svg.interrupt().on('.zoom', null).attr('viewBox', pageViewBox.get(element));
+    pageViewBox.delete(element);
     svg.classed('flowdash-fullscreen fullscreen', false);
     svg.selectAll('*').remove();
     // d3 keeps the zoom position on the element, where a new dashboard would pick it up.
@@ -1374,6 +1431,7 @@ export class Dashboard {
       host.style.top = '12px';
       host.style.pointerEvents = 'auto';
       graphContainer.appendChild(host);
+      ownFullscreenElements.add(host);
     }
     let button = host.querySelector('.fullscreen-toggle');
     if (!button) {
@@ -1382,7 +1440,9 @@ export class Dashboard {
       button.setAttribute('aria-label', 'Toggle fullscreen');
       button.title = 'Maximize / Restore';
       host.appendChild(button);
+      ownFullscreenElements.add(button);
     }
+    const pageLabel = button.textContent;
 
     const updateIcon = () => {
       const isFullscreen = this.main.svg.classed('flowdash-fullscreen');
@@ -1494,7 +1554,13 @@ export class Dashboard {
           updateIcon();
         },
         has: () => button.onclick === toggle,
-        drop: () => host.remove(),
+        drop: () => {
+          button.onclick = null;
+          button.classList.remove('fullscreen-active');
+          button.textContent = pageLabel;
+          if (ownFullscreenElements.has(button)) button.remove();
+          if (ownFullscreenElements.has(host)) host.remove();
+        },
       }),
     );
   }
@@ -1919,6 +1985,7 @@ export class Dashboard {
   initializeSvg(divSelector) {
     const svg = d3.select(`${divSelector}`);
     svg.selectAll('*').remove();
+    if (!pageViewBox.has(svg.node())) pageViewBox.set(svg.node(), svg.attr('viewBox'));
 
     const { width, height } = svg.node().getBoundingClientRect();
 
@@ -2575,7 +2642,6 @@ export class Dashboard {
    * @returns {Promise<void>}
    */
   async panToBounds(bbox, { animate = true, padding = 0 } = {}) {
-    if (this._isDestroyed) return;
     if (!bbox) throw new Error('flowdash.panToBounds: bbox is required');
     if (!this.main?.svg) return;
     const k = this.main.transform.k || 1;
@@ -2800,7 +2866,7 @@ export class Dashboard {
   }
 
   getSelectedNodes() {
-    return this.main.root.getAllNodes(true);
+    return this.main.root?.getAllNodes(true) ?? [];
   }
 
   /**
