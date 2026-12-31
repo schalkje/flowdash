@@ -140,6 +140,7 @@ The performance benchmarks (`npm run test:perf`) are not part of the standard ch
 - **Commit messages and pull request titles:** a conventional prefix (`feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `ci`, `chore`), with an optional scope, then a short summary and the issue number: `docs(settings): document validationIndicatorMode (#15)`.
 - **Versions:** bump only for a release, with `npm version <bump>` from `/dashboard/`, never as part of a feature change.
 - **Documentation:** update the matching file in `dashboard/documentation/` when behaviour or settings change.
+- **Line endings:** `.gitattributes` checks out text files with CRLF. `grep` and `sed` in Git Bash can hide this; `git ls-files --eol <file>` shows it. Change files with the Edit tool. A script must read and write CRLF itself, and stop when it does not find the text it replaces.
 
 <!-- gimli:begin -->
 
