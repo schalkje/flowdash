@@ -15,7 +15,7 @@ Playwright tests for the demo pages and the dashboard. The strategy, the other t
 | `columns-nodes-comprehensive.spec.js`                                | Columns: the same for a row                                          |
 | `edges-demos.spec.js`                                                | Edges: direction, start and end, collapse, selection                 |
 | `dashboard.spec.js`                                                  | Headers and zoom buttons, and the layout after a container collapses |
-| `dashboard-*.spec.js`, `dynamic-mutations.spec.js`                   | The public API                                                       |
+| `dashboard-*.spec.js`, `dynamic-mutations.spec.js`                   | The public API, and starting, refreshing and removing a dashboard    |
 | `fold-expand.spec.js`                                                | Collapse and expand in depth, automatic collapse                     |
 | `zone-double-click.spec.js`                                          | Double-click zooms to a node                                         |
 | `validation-modes.spec.js`, `issue-15-*.spec.js`                     | Validation indicators                                                |
