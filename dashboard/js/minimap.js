@@ -1,4 +1,5 @@
 import { getBoundingBoxRelativeToParent } from './utils.js';
+import { endZoomGesture } from './zoomManager.js';
 
 let nextInstanceId = 1;
 
@@ -848,7 +849,9 @@ export class Minimap {
           })
           .on('touchstart', () => {
             show();
-            setTimeout(hide, mm.touch?.autoHideAfterMs ?? 2500);
+            // Not in hideTimer: the mouseenter that follows a tap clears that one.
+            clearTimeout(this.state.touchTimer);
+            this.state.touchTimer = setTimeout(hide, mm.touch?.autoHideAfterMs ?? 2500);
           });
       }
 
@@ -1204,6 +1207,7 @@ export class Minimap {
 
     this._updateTimeout = setTimeout(() => {
       requestAnimationFrame(() => {
+        if (!this.svg) return;
         this.updateViewport(transform);
         this.updateScaleIndicator();
         // Avoid feeding transform into minimap zoom to reduce recursive zoom events
@@ -1241,10 +1245,17 @@ export class Minimap {
         clearTimeout(this.state.wheelTimer);
         this.state.wheelTimer = null;
       }
+      if (this.state?.touchTimer) {
+        clearTimeout(this.state.touchTimer);
+        this.state.touchTimer = null;
+      }
     } catch {}
 
     try {
       if (this.svg) {
+        // A running zoom animation would go on moving the main view
+        this.svg.interrupt();
+        endZoomGesture(this.svg.node());
         // Removing the cockpit removes the SVG and all event handlers bound to it
         this.svg = null;
       }
@@ -1252,14 +1263,10 @@ export class Minimap {
         this.cockpit.remove();
       }
 
-      // CRITICAL FIX: Also remove any other zoom-cockpit elements that might exist
-      if (this.overlayHost) {
-        this.overlayHost.selectAll(':scope > .zoom-cockpit').remove();
-
-        // If overlay host is empty, remove it too to prevent accumulation
-        if (this.overlayHost.selectAll('*').empty()) {
-          this.overlayHost.remove();
-        }
+      // If overlay host is empty, remove it too to prevent accumulation. It is not
+      // empty when a newer dashboard in the same container put its minimap there.
+      if (this.overlayHost && this.overlayHost.selectAll('*').empty()) {
+        this.overlayHost.remove();
       }
     } catch {}
 
@@ -1296,6 +1303,8 @@ export class Minimap {
 }
 
 function dragEye(dashboard, dragEvent) {
+  // The minimap can be destroyed while its viewport box is being dragged
+  if (!dashboard.minimap.svg) return;
   // Calculate scaled movement for the eye rectangle
   const scaledDx = dragEvent.dx / dashboard.minimap.scale;
   const scaledDy = dragEvent.dy / dashboard.minimap.scale;

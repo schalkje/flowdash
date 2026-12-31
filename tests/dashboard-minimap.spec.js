@@ -199,3 +199,29 @@ test('the viewport box follows the pointer after setData changes the graph size'
   expect(moved).toBeGreaterThan(27);
   expect(moved).toBeLessThan(33);
 });
+
+test.describe('on a touch screen', () => {
+  test.use({ hasTouch: true });
+
+  test('a minimap opened with a tap closes by itself', async ({ page }) => {
+    const input = data();
+    input.settings.minimap = {
+      enabled: true,
+      mode: 'hover',
+      collapsed: true,
+      touch: { autoHideAfterMs: 1000 },
+    };
+    await loadDashboard(page, input);
+    // The loading overlay covers the minimap until loading has finished.
+    await expect(page.locator('.flowdash-loading-container:visible')).toHaveCount(0);
+    const collapsed = () => page.evaluate(() => window.dashboard.data.settings.minimap.collapsed);
+    expect(await collapsed()).toBe(true);
+    const icon = await page.evaluate(() => {
+      const box = window.dashboard.minimap.collapsedIcon.node().getBoundingClientRect();
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    });
+    await page.touchscreen.tap(icon.x, icon.y);
+    await expect.poll(collapsed).toBe(false);
+    await expect.poll(collapsed, { timeout: 4000 }).toBe(true);
+  });
+});

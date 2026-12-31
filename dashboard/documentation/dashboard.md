@@ -53,7 +53,7 @@ Default interaction model:
 - Single click: exclusive selection of exactly one item (either a base node or a container). Clicking another item clears the previous selection.
 - Double‑click on a node (no active neighborhood): computes the node’s neighborhood (using `settings.selector`), selects it, stores it as the active Selection Neighborhood, and zooms to its bounding box.
 - Double‑click within an active neighborhood’s bounding box: zooms to the neighborhood’s bounding box again (without recomputing). Double‑clicking outside the active bounding box on any node creates a new neighborhood for that node and zooms to it.
-- Zoom to root: if `settings.zoomToRoot` is true, the dashboard initially fits all nodes.
+- Zoom to root: if `settings.zoomToRoot` is true, the dashboard fits all nodes shortly after loading and selects the outermost node. A node or edge that is already selected by then stays selected.
 - Customization: you can override handlers after initialization:
   - `dashboard.main.root.onClick = (node) => { ... }` for single‑click selection.
   - `dashboard.main.root.onDblClick = (node, event) => { ... }` for double‑click behavior. The default uses the active neighborhood (if any) and falls back to `zoomToNode(node)`.
@@ -195,10 +195,31 @@ Styling hooks:
 
 - `createAndInitDashboard(data, mainDivSelector)` → Dashboard instance
 - `dashboard.initialize(mainDivSelector)`
+- `dashboard.destroy()` - Remove the dashboard from the page, see [Removing a dashboard](#removing-a-dashboard)
 - `dashboard.zoomToRoot()` / `dashboard.zoomToNode(node)` / `dashboard.zoomToBoundingBox(bbox)`
 - `dashboard.getSelectedNodes()` / `dashboard.deselectAll()`
 - `dashboard.setNodeClickCallback(callback)` - Register additional click handler
 - `dashboard.updateNodeStatus(nodeId, status)` / `dashboard.updateDatasetStatus(datasetId, status)`
+
+## Removing a dashboard
+
+Call `destroy()` when the page no longer needs a dashboard, for example when a single-page app leaves the view, or before you create a new dashboard in the same element:
+
+```javascript
+let dashboard = createAndInitDashboard(data, '#graph');
+
+// later
+dashboard.destroy();
+dashboard = createAndInitDashboard(otherData, '#graph');
+```
+
+- **Removed:** the drawing in the SVG, the minimap, the loading overlay, the fullscreen button, and every listener, timer and simulation of this dashboard. Handlers added with `on()` and `setNodeClickCallback()` are dropped too.
+- **Kept:** the SVG element itself with its own `viewBox`, a fullscreen button that the page supplied, and the styles `position` and `overflow` that the dashboard set on the element around it.
+- Other dashboards on the page are not affected. A zoom or fullscreen button that several dashboards use goes back to the one that had it before.
+- It can be called more than once, and while `initialize()` or `setData()` is still running. That work then stops, and its promise resolves.
+- A destroyed dashboard cannot be used again: `initialize()` and `setData()` do nothing and log a warning, and the other methods that change something do nothing. Create a new one.
+
+To show other data in the same dashboard, use `setData()`. That does not need `destroy()`.
 
 ## Configuration Highlights
 
