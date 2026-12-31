@@ -438,8 +438,10 @@ export class Minimap {
     iconGroup.attr('transform', mm.pinned ? 'rotate(0,8,8)' : 'rotate(-20,8,8)');
     this.pinButton.append('title').text('Pin (toggle pinned / hover)');
     this.pinButton.on('click', () => {
-      mm.pinned = !mm.pinned;
-      this.dashboard.data.settings.minimap.mode = mm.pinned ? 'always' : 'hover';
+      // Read here, because setData() replaces the settings and keeps this button
+      const current = this.dashboard.data.settings.minimap;
+      current.pinned = !current.pinned;
+      current.mode = current.pinned ? 'always' : 'hover';
       // Clear any pending timers and reset interaction state on mode change
       if (this.state.showTimer) {
         clearTimeout(this.state.showTimer);

@@ -25,6 +25,14 @@ describe('ConfigManager.deepMerge', () => {
     expect(merged.extent).toEqual([0.5, 5]);
   });
 
+  it.each([['m'], [''], [5], [true], [null], [[1, 2]]])(
+    'lets an object replace the simple value %j',
+    (value) => {
+      const size = { width: 200, height: 100 };
+      expect(ConfigManager.deepMerge({ size: value }, { size })).toEqual({ size });
+    },
+  );
+
   it('does not mutate the target object', () => {
     const target = { a: 1, b: { c: 2 } };
     const source = { b: { c: 99 } };

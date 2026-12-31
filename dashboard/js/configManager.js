@@ -112,7 +112,9 @@ export class ConfigManager {
    * it changes neither of them. Arrays are replaced as a whole.
    */
   static deepMerge(target, source) {
-    const result = copyOf(target);
+    // An object can also replace a simple default, such as a size given as a word.
+    const isObject = target !== null && typeof target === 'object' && !Array.isArray(target);
+    const result = isObject ? copyOf(target) : {};
 
     for (const key in source) {
       if (source[key] && typeof source[key] === 'object' && !Array.isArray(source[key])) {

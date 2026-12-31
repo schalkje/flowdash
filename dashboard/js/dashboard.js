@@ -730,9 +730,11 @@ export class Dashboard {
   async _setDataContinue(newDashboardData) {
     const userSettings =
       newDashboardData && newDashboardData.settings ? newDashboardData.settings : {};
+    const shownMinimap = this.minimap?.svg ? this._data.settings.minimap : null;
     this._data = newDashboardData || {};
     this._writtenSettings = userSettings;
     this._data.settings = ConfigManager.mergeWithDefaults(userSettings);
+    if (shownMinimap) this._keepMinimapState(shownMinimap, userSettings.minimap || {});
     try {
       const fallbackRatio = this.main && this.main.divRatio ? this.main.divRatio : 16 / 9;
       if (!this._data.settings.divRatio || !(this._data.settings.divRatio > 0)) {
@@ -805,6 +807,29 @@ export class Dashboard {
         }
       }
     } catch {}
+  }
+
+  /**
+   * A refresh keeps the minimap that is drawn, so its state goes along to the new
+   * settings, except for what the new data sets itself.
+   * @param {object} shown - minimap settings in use until now
+   * @param {object} written - minimap settings as written in the new data
+   */
+  _keepMinimapState(shown, written) {
+    const minimap = this._data.settings.minimap;
+    const keep = (key) => {
+      if (written[key] === undefined) minimap[key] = shown[key];
+    };
+    keep('size');
+    keep('mode');
+    if (minimap.mode === shown.mode) {
+      keep('pinned');
+      keep('collapsed');
+    } else if (minimap.mode === 'always') {
+      // As when a minimap is made in this mode
+      minimap.pinned = true;
+      minimap.collapsed = false;
+    }
   }
 
   /**
