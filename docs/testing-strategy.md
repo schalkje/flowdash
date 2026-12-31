@@ -141,17 +141,29 @@ npx playwright test tests/visual-regression.spec.js --update-snapshots
 
 **Adding a target.** Append to the `TARGETS` array in `visual-regression.spec.js`. Run with `--update-snapshots`. Review the generated PNG and commit it.
 
-**Linux baselines come from CI.** Fonts differ between systems. Let the Chromium job fail, download its `playwright-failure-artifacts-chromium`, review the `*-actual.png` files and commit them as `*-chromium-linux.png`.
+**Renewing baselines.** Fonts differ between systems, so each target has a baseline for Windows and one for Linux. Renew both in the change that alters the picture, before its full CI run:
+
+1. **Windows:** run the `--update-snapshots` command above on Windows.
+2. **Linux:** push the branch, then start the `linux-screenshots` job of `test.yml` on it. It runs only the visual tests, on the system and browser version of the `e2e` job, and renews the baselines that no longer match:
+
+   ```bash
+   gh workflow run test.yml --ref <branch> -f linux_screenshots=true
+   gh run list --workflow test.yml --event workflow_dispatch --branch <branch> --limit 1   # gives the run id
+   rm tests/visual-regression.spec.js-snapshots/*-chromium-linux.png   # gh does not overwrite files; the download has all of them
+   gh run download <run-id> -n linux-screenshots -D tests/visual-regression.spec.js-snapshots
+   ```
+
+3. Look at every changed picture (`git status` lists them) before you commit it. Undo a change you did not expect.
 
 **Renaming a target invalidates its baseline.** Don't rename casually; if you must, regenerate the baseline.
 
 ## CI
 
-[`/.github/workflows/test.yml`](../.github/workflows/test.yml) runs three jobs on every push and PR to `main`:
+[`/.github/workflows/test.yml`](../.github/workflows/test.yml) runs three jobs on every push and PR to `main`. A fourth, `linux-screenshots`, runs only when started by hand; see [Layer 4](#layer-4--visual-regression-playwright-tohavescreenshot).
 
 | Job              | What                                                                                                                                                  |
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `unit`           | `npm run test:coverage` from `/dashboard`. Uploads coverage.                                                                                          |
+| `unit`           | `npm --prefix dashboard run test:coverage`. Uploads coverage.                                                                                          |
 | `e2e` (chromium) | `npx playwright test --project=chromium`. Includes the visual regression specs, not the performance specs. Uploads HTML report and failure artifacts. |
 | `e2e` (webkit)   | Same, on WebKit. The visual regression specs are skipped via `test.skip`.                                                                             |
 

@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [main, master]
   workflow_dispatch:
+    inputs:
+      linux_screenshots:
+        description: Only make the Linux screenshots of the visual tests, and run no tests
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -14,6 +19,8 @@ concurrency:
 jobs:
   unit:
     name: Unit tests (Vitest)
+    # The input is empty, so false, on a push and a pull request.
+    if: ${{ !inputs.linux_screenshots }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -34,8 +41,8 @@ jobs:
         run: npm ci || npm install
 
       - name: Run unit tests with coverage
-        working-directory: dashboard
-        run: npm run test:coverage
+        # The text listed under "Testing" in CLAUDE.md, so that this run counts for it.
+        run: npm --prefix dashboard run test:coverage
 
       - name: Upload coverage report
         if: always()
@@ -47,6 +54,7 @@ jobs:
 
   e2e:
     name: Playwright (${{ matrix.project }})
+    if: ${{ !inputs.linux_screenshots }}
     # Fixed on purpose: each Playwright version supports only certain Ubuntu
     # versions. Before raising this, check that the Playwright version in
     # package-lock.json supports the new one.
@@ -103,4 +111,49 @@ jobs:
             **/*.png
             **/*.webm
             **/*.zip
+          retention-days: 14
+
+  # Started by hand on a branch. See "Renewing baselines" in docs/testing-strategy.md.
+  linux-screenshots:
+    name: Linux screenshots
+    if: ${{ inputs.linux_screenshots }}
+    # The same system and browser as the e2e job: fonts differ between systems.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+
+      - name: Set up Python (for static demo server)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install root deps (Playwright)
+        run: npm ci || npm install
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Renew the screenshots that no longer match
+        run: npx playwright test tests/visual-regression.spec.js --project=chromium --update-snapshots
+        env:
+          CI: 'true'
+
+      - name: List the renewed screenshots
+        run: git status --porcelain -- tests/visual-regression.spec.js-snapshots
+
+      - name: Upload the Linux screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-screenshots
+          path: tests/visual-regression.spec.js-snapshots/*-chromium-linux.png
+          if-no-files-found: error
           retention-days: 14

@@ -9,30 +9,30 @@ const PAGES = [
   '/themes/08_themes-grid-mart-explicit.html',
 ];
 
+/** How many frames have drawn their dashboard, and the state of their inner containers. */
+const gridState = (page) =>
+  page.evaluate(() => {
+    const state = { drawn: 0, collapsed: 0, expanded: 0 };
+    for (const iframe of document.querySelectorAll('.card iframe')) {
+      const root = iframe.contentWindow?.flowdash?.main?.root;
+      if (!iframe.contentDocument?.querySelector('[data-flowdash-ready="true"]')) continue;
+      if (typeof root?.getAllNodes !== 'function') continue;
+      state.drawn += 1;
+      for (const n of root.getAllNodes(false)) {
+        if (n && n.isContainer && n !== root) state[n.collapsed ? 'collapsed' : 'expanded'] += 1;
+      }
+    }
+    return state;
+  });
+
 /**
  * Waits until all ten frames have drawn their dashboard and the page has
  * expanded every inner container. The page gives up on slow frames after 60 s.
  */
 async function expectAllExpanded(page) {
   await expect
-    .poll(
-      () =>
-        page.evaluate(() => {
-          const state = { drawn: 0, collapsed: 0 };
-          for (const iframe of document.querySelectorAll('.card iframe')) {
-            const root = iframe.contentWindow?.flowdash?.main?.root;
-            if (!iframe.contentDocument?.querySelector('[data-flowdash-ready="true"]')) continue;
-            if (typeof root?.getAllNodes !== 'function') continue;
-            state.drawn += 1;
-            state.collapsed += root
-              .getAllNodes(false)
-              .filter((n) => n && n.isContainer && n !== root && n.collapsed).length;
-          }
-          return state;
-        }),
-      { timeout: 65000 },
-    )
-    .toEqual({ drawn: 10, collapsed: 0 });
+    .poll(() => gridState(page), { timeout: 65000 })
+    .toMatchObject({ drawn: 10, collapsed: 0 });
 }
 
 test.describe('themes-grid pages', () => {
@@ -96,4 +96,41 @@ test.describe('themes-grid pages', () => {
       await expectAllExpanded(page);
     });
   }
+
+  test('one stalled frame does not hold up the others, and follows the last click', async ({
+    page,
+  }) => {
+    test.slow();
+    // Only the frame of the theme "flat" loads this stylesheet, and a frame
+    // draws nothing before its stylesheets are in.
+    let release;
+    const released = new Promise((resolve) => (release = resolve));
+    await page.route('**/dashboard/themes/flat/flowdash.css', async (route) => {
+      await released;
+      await route.continue();
+    });
+
+    // The page itself is not "loaded" while a frame stalls. The adapters on
+    // this page start collapsed, so they are expanded only if the page does it.
+    await page.goto('/themes/04_themes-grid-adapters-collapsed.html', { waitUntil: 'commit' });
+    await expect(page.locator('.card iframe')).toHaveCount(10);
+    await expect
+      .poll(() => gridState(page), { timeout: 30000 })
+      .toMatchObject({ drawn: 9, collapsed: 0 });
+    expect((await gridState(page)).expanded).toBeGreaterThan(0);
+
+    const toggle = page.locator('#toggle-all');
+    await expect(toggle).toHaveText('Collapse all');
+    await toggle.click();
+    await expect.poll(() => gridState(page)).toMatchObject({ drawn: 9, expanded: 0 });
+
+    release();
+    await expect
+      .poll(() => gridState(page), { timeout: 30000 })
+      .toMatchObject({ drawn: 10, expanded: 0 });
+    // The page visits a new frame within 200 ms and again 500 ms later, and
+    // gives no signal for it. Neither visit may expand the late frame.
+    await page.waitForTimeout(800);
+    expect(await gridState(page)).toMatchObject({ drawn: 10, expanded: 0 });
+  });
 });
