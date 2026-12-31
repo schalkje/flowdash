@@ -149,6 +149,7 @@ npx playwright test tests/visual-regression.spec.js --update-snapshots
    ```bash
    gh workflow run test.yml --ref <branch> -f linux_screenshots=true
    gh run list --workflow test.yml --event workflow_dispatch --branch <branch> --limit 1   # gives the run id
+   rm tests/visual-regression.spec.js-snapshots/*-chromium-linux.png   # gh does not overwrite files; the download has all of them
    gh run download <run-id> -n linux-screenshots -D tests/visual-regression.spec.js-snapshots
    ```
 
