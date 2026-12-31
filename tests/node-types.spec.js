@@ -31,10 +31,6 @@ test.describe('Circle nodes', () => {
   });
 
   test('the label is centred on the circle', async ({ page }) => {
-    test.fixme(
-      true,
-      'The label starts at the centre: https://github.com/schalkje/flowdash/issues/38',
-    );
     const node = nodeById(page, 'node1');
     const shape = await boxOf(node);
     const label = await labelBoxOf(node);

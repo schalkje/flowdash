@@ -501,7 +501,8 @@ text {
 }
 
 .rect.label,
-.node.label {
+.node.label,
+.circle.label {
   text-anchor: middle;
   dominant-baseline: middle;
 }
