@@ -61,6 +61,8 @@ Otherwise it is **removed** from the nodes and edges of the data object before t
 
 **Files made with version 1.6.1 or earlier:** the generator of those versions kept a `width` or `height` that the source data sets only inside `prerender`. When such a file's data is not used, those nodes get their default size. Generate the file again from its source data, not from the pre-rendered file.
 
+When you do generate from an already pre-rendered file that has no sizes on its nodes, you get a warning: on the generator page, in the output of `scripts/generate-prerender.mjs`, and in the browser console. Code that calls `generatePrerenderData(data, selector, { onWarning })` receives the text in `onWarning`.
+
 ### Freshness check
 
 `settings.prerenderMetadata.fingerprint` is a hash of the node ids, the edges, and the layout settings `nodeSpacing`, `containerMargin`, `layoutMechanism` and `horizontal`. The dashboard computes it again at load time. When it differs, the data is outdated: the console shows a warning and the data is not used.
