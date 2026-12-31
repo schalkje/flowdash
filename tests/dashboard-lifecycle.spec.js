@@ -1,0 +1,359 @@
+import { expect, test } from '@playwright/test';
+import { canvas, nodeById } from './helpers/canvas.js';
+import { FIXTURE_URL, baselineData, loadDashboard } from './helpers/api-hooks.js';
+
+const EDGE = 'leaf-a1--SSIS--leaf-b1';
+
+function data(settings = {}) {
+  const input = baselineData({ minimap: { enabled: true, mode: 'always' }, ...settings });
+  input.edges = [{ source: 'leaf-a1', target: 'leaf-b1', type: 'SSIS', isActive: true }];
+  return input;
+}
+
+const edge = (page) => canvas(page).locator(`g.edge[id="${EDGE}"]`);
+const outermost = (page) => canvas(page).locator('g.dashboard > g.selected');
+
+/** What a dashboard adds to the page, outside and inside its SVG. */
+const leftovers = (page, host = '#graph-host') =>
+  page.locator(host).evaluate((element) => ({
+    svg: element.querySelectorAll(':scope > svg').length,
+    inSvg: element.querySelectorAll(':scope > svg > *').length,
+    besideSvg: [...element.children].filter((e) => e.tagName !== 'svg').map((e) => e.className),
+    ready: element.querySelectorAll('[data-flowdash-ready]').length,
+  }));
+const NOTHING = { svg: 1, inSvg: 0, besideSvg: [], ready: 0 };
+
+function collectErrors(page) {
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
+  return errors;
+}
+
+/** Moves the view, double-clicks the background and expects the whole graph in view again. */
+async function expectBackgroundZoom(page, name = 'dashboard', selector = '#graph') {
+  await page.evaluate((key) => {
+    const { svg, zoom } = window[key].main;
+    svg.interrupt();
+    svg.call(zoom.transform, window.d3.zoomIdentity.translate(900, 900).scale(5));
+  }, name);
+  await page.locator(selector).dispatchEvent('dblclick');
+  await expect
+    .poll(() => page.evaluate((key) => window[key].main.transform.k, name))
+    .toBeLessThan(4.5);
+  await expect(page.locator(`${selector} g.dashboard > g.selected`)).toHaveCount(1);
+}
+
+/** Adds a second dashboard with an SVG of its own, as `window.second`. */
+const addSecond = (page, input) =>
+  page.evaluate(async (d) => {
+    const host = document.createElement('div');
+    host.id = 'second-host';
+    host.innerHTML = '<svg id="second-graph" class="canvas" width="800" height="600"></svg>';
+    document.body.appendChild(host);
+    window.second = new window.flowDashboard.Dashboard(d);
+    await window.second.initialize('#second-graph');
+  }, input);
+
+test.describe('Refreshing the data', () => {
+  test('one background double-click zooms once, however often setData() was called', async ({
+    page,
+  }) => {
+    await loadDashboard(page, data());
+    const calls = await page.evaluate(async (input) => {
+      for (let i = 0; i < 3; i++) {
+        await window.dashboard.setData(JSON.parse(JSON.stringify(input)));
+      }
+      let count = 0;
+      const original = window.dashboard.handleNodeDblClick;
+      window.dashboard.handleNodeDblClick = function (...args) {
+        count += 1;
+        return original.apply(this, args);
+      };
+      document
+        .querySelector('#graph')
+        .dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+      return count;
+    }, data());
+    expect(calls).toBe(1);
+    await expectBackgroundZoom(page);
+  });
+});
+
+test.describe('destroy()', () => {
+  for (const fullscreen of [false, true]) {
+    test(`removes every listener${fullscreen ? ', also in fullscreen' : ''}`, async ({ page }) => {
+      await page.addInitScript(() => {
+        const { addEventListener: add, removeEventListener: remove } = EventTarget.prototype;
+        const live = [];
+        const name = (target) =>
+          target === window ? 'window' : /** @type {any} */ (target)?.id === 'graph' ? 'svg' : null;
+        window.liveListeners = () => live.map((l) => `${l.on} ${l.type}`).sort();
+        EventTarget.prototype.addEventListener = function (type, fn, options) {
+          const on = name(this ?? window);
+          if (on && fn && !live.some((l) => l.on === on && l.type === type && l.fn === fn)) {
+            live.push({ on, type, fn });
+          }
+          return add.call(this, type, fn, options);
+        };
+        EventTarget.prototype.removeEventListener = function (type, fn, options) {
+          const on = name(this ?? window);
+          const i = live.findIndex((l) => l.on === on && l.type === type && l.fn === fn);
+          if (i >= 0) live.splice(i, 1);
+          return remove.call(this, type, fn, options);
+        };
+      });
+      await page.goto(FIXTURE_URL);
+      await page.waitForFunction(() => typeof window.buildDashboard === 'function');
+      const before = await page.evaluate(() => window.liveListeners());
+
+      await page.evaluate((input) => window.buildDashboard(input), data());
+      await page.evaluate((input) => window.dashboard.setData(input), data());
+      if (fullscreen) {
+        await page.locator('.fullscreen-toggle').dispatchEvent('click');
+        await expect(canvas(page)).toHaveClass(/flowdash-fullscreen/);
+      }
+      const during = await page.evaluate(() => window.liveListeners());
+      expect(during.filter((l) => l === 'window resize')).toHaveLength(fullscreen ? 2 : 1);
+      expect(during).toContain('svg dblclick');
+
+      await page.evaluate(() => window.dashboard.destroy());
+      expect(await page.evaluate(() => window.liveListeners())).toEqual(before);
+      await expect(canvas(page)).not.toHaveClass(/fullscreen/);
+    });
+  }
+
+  // Milliseconds after the dashboard says it is ready, on a clock the test controls.
+  for (const moment of [0, 20, 60, 110, 300, 700, 2500, 5000]) {
+    test(`leaves nothing that acts later, ${moment} ms after loading`, async ({ page }) => {
+      const errors = collectErrors(page);
+      await page.clock.install();
+      await page.goto(FIXTURE_URL);
+      await page.waitForFunction(() => typeof window.buildDashboard === 'function');
+      await page.clock.pauseAt(await page.evaluate(() => Date.now() + 60000));
+      await page.evaluate(
+        (input) => {
+          window.buildDashboard(input);
+        },
+        data({ zoomToRoot: true }),
+      );
+      await expect(async () => {
+        await page.clock.runFor(5);
+        expect(await canvas(page).getAttribute('data-flowdash-ready')).toBe('true');
+      }).toPass({ intervals: [0], timeout: 15000 });
+      await page.clock.runFor(moment);
+      const after = await page.evaluate(() => {
+        // A click and two animations are under way.
+        const { dashboard } = window;
+        dashboard.selectNode(dashboard.main.root.getNode('leaf-a1'));
+        dashboard.zoomReset();
+        dashboard.main.root.getNode('lane-b').collapse();
+        dashboard.destroy();
+        return document.body.innerHTML;
+      });
+      expect(await leftovers(page)).toEqual(NOTHING);
+      await page.clock.runFor(8000);
+      expect(await page.evaluate(() => document.body.innerHTML)).toBe(after);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test('a new dashboard in the same element works', async ({ page }) => {
+    const errors = collectErrors(page);
+    await loadDashboard(page, data());
+    await page.evaluate(() => window.dashboard.destroy());
+    expect(await leftovers(page)).toEqual(NOTHING);
+
+    await page.evaluate((input) => window.buildDashboard(input), data());
+    await expect(nodeById(page, 'leaf-a1')).toHaveCount(1);
+    await expect(edge(page)).toHaveCount(1);
+    await expect(page.locator('#graph-host .zoom-cockpit')).toHaveCount(1);
+    await expect(page.locator('#graph-host .fullscreen-toggle')).toHaveCount(1);
+    await expectBackgroundZoom(page);
+    expect(errors).toEqual([]);
+  });
+
+  test('does nothing before initialize() and the second time', async ({ page }) => {
+    const errors = collectErrors(page);
+    await page.goto(FIXTURE_URL);
+    await page.waitForFunction(() => typeof window.buildDashboard === 'function');
+    await page.evaluate(async (input) => {
+      window.dashboard = new window.flowDashboard.Dashboard(input);
+      window.dashboard.destroy();
+      await window.dashboard.initialize('#graph');
+    }, data());
+    await expect(nodeById(page, 'leaf-a1')).toHaveCount(1);
+
+    await page.evaluate(() => {
+      window.dashboard.destroy();
+      window.dashboard.destroy();
+    });
+    expect(await leftovers(page)).toEqual(NOTHING);
+
+    // A destroyed dashboard stays gone.
+    await page.evaluate(async (input) => {
+      await window.dashboard.setData(input);
+      await window.dashboard.initialize('#graph');
+    }, data());
+    expect(await leftovers(page)).toEqual(NOTHING);
+    expect(errors).toEqual([]);
+  });
+
+  for (const method of ['initialize', 'setData']) {
+    test(`during ${method}() leaves nothing drawn, at every pause`, async ({ page }) => {
+      const errors = collectErrors(page);
+      await page.goto(FIXTURE_URL);
+      await page.waitForFunction(() => typeof window.buildDashboard === 'function');
+      const pauses = await page.evaluate(
+        async ({ input, name }) => {
+          const copy = () => JSON.parse(JSON.stringify(input));
+          const problems = [];
+          let pause = 0;
+          for (let reached = true; reached; ) {
+            pause += 1;
+            reached = false;
+            const dashboard = new window.flowDashboard.Dashboard(copy());
+            if (name === 'setData') await dashboard.initialize('#graph');
+            const wait = dashboard._yieldToMain;
+            let count = 0;
+            dashboard._yieldToMain = function () {
+              const waiting = wait.call(this);
+              count += 1;
+              if (count === pause) {
+                reached = true;
+                this.destroy();
+              }
+              return waiting;
+            };
+            await dashboard[name](name === 'setData' ? copy() : '#graph');
+            dashboard.destroy();
+            await new Promise((resolve) => setTimeout(resolve, 60));
+            const host = document.querySelector('#graph-host');
+            if (host.children.length !== 1 || host.querySelector('svg').children.length) {
+              problems.push(`pause ${pause}: ${host.innerHTML.slice(0, 200)}`);
+            }
+          }
+          return { count: pause - 1, problems };
+        },
+        { input: data({ zoomToRoot: true }), name: method },
+      );
+      expect(pauses.problems).toEqual([]);
+      expect(pauses.count).toBeGreaterThan(4);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test('leaves another dashboard on the page alone', async ({ page }) => {
+    const errors = collectErrors(page);
+    await loadDashboard(page, data());
+    await addSecond(page, data());
+    await expect(page.locator('#second-host .zoom-cockpit')).toHaveCount(1);
+    await page.evaluate(() => window.dashboard.destroy());
+
+    expect(await leftovers(page)).toEqual(NOTHING);
+    await expect(page.locator('#second-host .zoom-cockpit')).toHaveCount(1);
+    await expect(page.locator('#second-host .fullscreen-toggle')).toHaveCount(1);
+    await expectBackgroundZoom(page, 'second', '#second-graph');
+    const leaf = page.locator('#second-graph g[id="leaf-a1"]');
+    await leaf.dispatchEvent('click');
+    await expect(leaf).toHaveClass(/\bselected\b/);
+    expect(errors).toEqual([]);
+  });
+
+  test('leaves a newer dashboard in the same element alone', async ({ page }) => {
+    const errors = collectErrors(page);
+    await loadDashboard(page, data());
+    await expect(page.locator('#graph-host .zoom-cockpit')).toHaveCount(1);
+    await page.evaluate(async (input) => {
+      const old = window.dashboard;
+      await window.buildDashboard(input);
+      window.old = old;
+    }, data());
+    await expect(page.locator('#graph-host .zoom-cockpit')).toHaveCount(1);
+    await page.evaluate(() => window.old.destroy());
+
+    await expect(nodeById(page, 'leaf-a1')).toHaveCount(1);
+    await expect(page.locator('#graph-host .zoom-cockpit')).toHaveCount(1);
+    await expect(canvas(page)).toHaveAttribute('data-flowdash-ready', 'true');
+    await expectBackgroundZoom(page);
+    await page.locator('#graph-host .fullscreen-toggle').dispatchEvent('click');
+    await expect(canvas(page)).toHaveClass(/flowdash-fullscreen/);
+
+    await page.evaluate(() => window.dashboard.destroy());
+    expect(await leftovers(page)).toEqual(NOTHING);
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe('The first selection after loading', () => {
+  /** Loads with `zoomToRoot` on, and holds back the 100 ms timers that make the first selection. */
+  async function loadHeld(page) {
+    await page.addInitScript(() => {
+      const original = window.setTimeout;
+      const held = [];
+      let holding = true;
+      window.firstSelectionDone = 0;
+      window.setTimeout = /** @type {any} */ (
+        (fn, ms, ...args) => {
+          if (ms !== 100) return original(fn, ms, ...args);
+          const run = () => {
+            fn(...args);
+            window.firstSelectionDone += 1;
+          };
+          if (holding) return held.push(run);
+          return original(run, ms);
+        }
+      );
+      window.releaseFirstSelection = () => {
+        holding = false;
+        held.splice(0).forEach((run) => run());
+      };
+    });
+    await loadDashboard(page, data({ zoomToRoot: true }));
+    await expect(outermost(page)).toHaveCount(0);
+  }
+
+  async function release(page) {
+    await page.evaluate(() => window.releaseFirstSelection());
+    // One timer asks for a layout pass, the other makes the selection after it.
+    await page.waitForFunction(() => window.firstSelectionDone >= 2);
+  }
+
+  const expectWholeGraph = (page) =>
+    expect
+      .poll(() =>
+        page.evaluate(() => window.dashboard.main.transform.k / window.dashboard.main.fitK),
+      )
+      .toBeCloseTo(1, 1);
+
+  test('keeps an edge that was clicked before', async ({ page }) => {
+    await loadHeld(page);
+    await edge(page).locator('path.path').dispatchEvent('click');
+    await expect(edge(page)).toHaveClass(/\bselected\b/);
+    await release(page);
+    await expect(edge(page)).toHaveClass(/\bselected\b/);
+    await expect(outermost(page)).toHaveCount(0);
+    await expectWholeGraph(page);
+  });
+
+  test('keeps a node that was clicked before', async ({ page }) => {
+    await loadHeld(page);
+    const leaf = nodeById(page, 'leaf-a1');
+    await leaf.dispatchEvent('click');
+    await expect(leaf).toHaveClass(/\bselected\b/);
+    await release(page);
+    await expect(leaf).toHaveClass(/\bselected\b/);
+    await expect(outermost(page)).toHaveCount(0);
+    await expectWholeGraph(page);
+  });
+
+  test('is the outermost node without a click', async ({ page }) => {
+    await loadHeld(page);
+    await release(page);
+    await expect(outermost(page)).toHaveCount(1);
+    await expect(outermost(page)).toHaveAttribute('id', 'root');
+    await expectWholeGraph(page);
+  });
+});

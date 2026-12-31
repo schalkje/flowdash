@@ -13,6 +13,12 @@ import { NodeStatus, VALIDATION_STATES } from './nodeBase.js';
 import { VALIDATION_BASELINE_STYLES, VALIDATION_LOUD_STYLES } from './validationIndicators.js';
 import { computeFingerprint, validatePrerenderFreshness } from './prerenderValidator.js';
 
+/** Thrown at a pause of a load or refresh when the dashboard was destroyed meanwhile. */
+class DashboardDestroyedError extends Error {}
+
+/** The dashboard that uses an SVG element now. A page may put a new one in the same element. */
+const dashboardOfSvg = new WeakMap();
+
 export class Dashboard {
   constructor(dashboardData) {
     this._isInitialized = false;
@@ -111,6 +117,12 @@ export class Dashboard {
     this._displayChangeCount = 0;
     this._suspendDisplayChange = false;
     this.zoomManager = new ZoomManager(this);
+
+    this._isDestroyed = false;
+    // Handlers put on elements that outlive a data update or the dashboard itself
+    this._onBackgroundDblClick = null;
+    this._pageButtonHandlers = [];
+    this._fullscreen = null;
 
     // Click delay timer to differentiate single click from double click
     this._clickDelayTimer = null;
@@ -433,7 +445,7 @@ export class Dashboard {
    * Initialize minimap after initial dashboard load completes
    */
   _deferredMinimapInit() {
-    if (this._minimapInitialized) return;
+    if (this._isDestroyed || this._minimapInitialized) return;
     if (this._exceedsMinimapAutoInitThreshold()) {
       // Don't auto-init on large fixtures — let the consumer call
       // `dashboard.initMinimap()` explicitly (e.g. from a UI button or hover).
@@ -454,6 +466,7 @@ export class Dashboard {
    * @returns {boolean} true if the minimap is initialized after the call
    */
   initMinimap() {
+    if (this._isDestroyed) return false;
     if (this._minimapInitialized) return true;
     return this._initMinimap('explicit');
   }
@@ -607,15 +620,18 @@ export class Dashboard {
   }
 
   async setData(newDashboardData) {
-    this._initialLoading = true;
-    try {
-      this.showLoading();
-    } catch {}
+    if (this._warnIfDestroyed('setData')) return;
+    await this._untilDestroyed(async () => {
+      this._initialLoading = true;
+      try {
+        this.showLoading();
+      } catch {}
 
-    // Yield to allow the browser to paint the loading overlay
-    await this._yieldToMain();
+      // Yield to allow the browser to paint the loading overlay
+      await this._yieldToMain();
 
-    await this._setDataContinue(newDashboardData);
+      await this._setDataContinue(newDashboardData);
+    });
   }
 
   async _setDataContinue(newDashboardData) {
@@ -701,9 +717,29 @@ export class Dashboard {
   /**
    * Yield to main thread to allow browser to paint/update UI
    * Uses setTimeout with 0 delay to create a new task
+   *
+   * Every pause of a load or refresh goes through here, so this is also where
+   * that work stops when the dashboard was destroyed during the pause.
    */
-  _yieldToMain() {
-    return new Promise((resolve) => setTimeout(resolve, 0));
+  async _yieldToMain() {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    if (this._isDestroyed) throw new DashboardDestroyedError();
+  }
+
+  /** Runs a load or refresh, and ends it quietly when destroy() interrupts it. */
+  async _untilDestroyed(work) {
+    try {
+      await work();
+    } catch (error) {
+      if (!(error instanceof DashboardDestroyedError)) throw error;
+    }
+  }
+
+  _warnIfDestroyed(method) {
+    if (this._isDestroyed) {
+      console.warn(`flowdash: ${method}() on a destroyed dashboard does nothing. Create a new one.`);
+    }
+    return this._isDestroyed;
   }
 
   /**
@@ -743,6 +779,7 @@ export class Dashboard {
   }
 
   async initialize(mainDivSelector) {
+    if (this._warnIfDestroyed('initialize')) return;
     const t0 = performance.now();
     this._initT0 = t0;
     if (typeof performance !== 'undefined' && performance.memory) {
@@ -759,10 +796,63 @@ export class Dashboard {
       }
     } catch {}
 
-    // Yield to allow the browser to paint the loading overlay
-    await this._yieldToMain();
+    await this._untilDestroyed(async () => {
+      // Yield to allow the browser to paint the loading overlay
+      await this._yieldToMain();
 
-    await this._initializeContinue(mainDivSelector, t0);
+      await this._initializeContinue(mainDivSelector, t0);
+    });
+  }
+
+  /**
+   * Remove the dashboard from the page: its listeners, timers, simulations and
+   * everything it drew. The SVG element itself stays, so a new dashboard can be
+   * created in it. Only touches what belongs to this dashboard. Safe to call
+   * more than once, and while the dashboard is loading.
+   *
+   * A destroyed dashboard cannot be used again.
+   */
+  destroy() {
+    if (this._isDestroyed || !this.mainDivSelector) return;
+    this._isDestroyed = true;
+
+    clearTimeout(this._clickDelayTimer);
+    this._clickDelayTimer = null;
+    this._eventHandlers.clear();
+    this.onNodeClick = null;
+
+    window.removeEventListener('resize', this._onWindowResize);
+    this._pageButtonHandlers.forEach(({ button, handler }) => {
+      // A newer dashboard may have taken the button over.
+      if (button.on('click') === handler) button.on('click', null);
+    });
+    this._pageButtonHandlers = [];
+    this._destroyFullscreenToggle();
+
+    const { svg, container, root } = this.main;
+    if (root) {
+      root.onClick = null;
+      root.onDblClick = null;
+      root.onDisplayChange = null;
+      root.getAllNodes(false).forEach((node) => node.simulation?.simulation?.stop());
+    }
+    this.minimap.destroy();
+    this.loadingOverlay?.destroy();
+    this.loadingOverlay = null;
+
+    if (!svg) return;
+    const element = svg.node();
+    element.removeEventListener('dblclick', this._onBackgroundDblClick);
+    container?.remove();
+    // The rest is shared by every dashboard in this SVG, so leave it to a newer one.
+    if (dashboardOfSvg.get(element) !== this) return;
+    dashboardOfSvg.delete(element);
+    svg.interrupt().on('.zoom', null).attr('viewBox', null);
+    svg.classed('flowdash-fullscreen fullscreen', false);
+    svg.selectAll('*').remove();
+    // d3 keeps the zoom position on the element, where a new dashboard would pick it up.
+    delete element.__zoom;
+    element.removeAttribute('data-flowdash-ready');
   }
 
   async _initializeContinue(mainDivSelector, t0) {
@@ -771,6 +861,7 @@ export class Dashboard {
 
     const div = this.initializeSvg(mainDivSelector);
     this.main.svg = div.svg;
+    dashboardOfSvg.set(div.svg.node(), this);
     // Remove a previous dashboard's minimap now, so it is gone even if loading fails.
     this.cleanupOrphanedElements();
     // SVG is now in the DOM; this is the earliest moment the user can see
@@ -821,7 +912,7 @@ export class Dashboard {
 
       // Schedule status application after initial render
       requestAnimationFrame(() => {
-        this.applyDeferredStatusRules(this.main.root);
+        if (!this._isDestroyed) this.applyDeferredStatusRules(this.main.root);
       });
     }
 
@@ -1343,7 +1434,17 @@ export class Dashboard {
     };
 
     button.onclick = toggle;
+    this._fullscreen = { host, button, toggle, onResize };
     updateIcon();
+  }
+
+  _destroyFullscreenToggle() {
+    if (!this._fullscreen) return;
+    const { host, button, toggle, onResize } = this._fullscreen;
+    this._fullscreen = null;
+    window.removeEventListener('resize', onResize);
+    // A newer dashboard beside the same SVG reuses the button with its own handler.
+    if (button.onclick === toggle) host.remove();
   }
 
   applyResizePreserveZoom() {
@@ -2026,15 +2127,17 @@ export class Dashboard {
 
     this.main.svg.call(zoom);
 
-    d3.select('#zoom-in').on('click', () => this.zoomIn(dashboard));
-
-    d3.select('#zoom-out').on('click', () => this.zoomOut(dashboard));
-
-    d3.select('#zoom-reset').on('click', () => this.zoomReset(dashboard));
-
-    d3.select('#zoom-random').on('click', () => this.zoomRandom(dashboard));
-
-    d3.select('#zoom-node').on('click', () => this.zoomToRoot(dashboard));
+    const onPageButton = (selector, handler) => {
+      const button = d3.select(selector);
+      if (button.empty()) return;
+      button.on('click', handler);
+      this._pageButtonHandlers.push({ button, handler });
+    };
+    onPageButton('#zoom-in', () => this.zoomIn(dashboard));
+    onPageButton('#zoom-out', () => this.zoomOut(dashboard));
+    onPageButton('#zoom-reset', () => this.zoomReset(dashboard));
+    onPageButton('#zoom-random', () => this.zoomRandom(dashboard));
+    onPageButton('#zoom-node', () => this.zoomToRoot(dashboard));
 
     return zoom;
   }
@@ -2045,7 +2148,9 @@ export class Dashboard {
     const svgElement = this.main.svg.node();
     this._debugLog('[setupBackgroundDoubleClick] Setting up handler on:', svgElement);
 
-    svgElement.addEventListener('dblclick', (event) => {
+    // The SVG element stays when the data changes, so take the previous handler off first.
+    svgElement.removeEventListener('dblclick', this._onBackgroundDblClick);
+    this._onBackgroundDblClick = (event) => {
       this._debugLog('[Background dblclick] event fired, target:', event.target);
 
       // Check if the actual target is a node or inside a node
@@ -2077,7 +2182,8 @@ export class Dashboard {
         // Fallback: just zoom to root if no root node
         this.zoomToRoot();
       }
-    });
+    };
+    svgElement.addEventListener('dblclick', this._onBackgroundDblClick);
 
     this._debugLog('[setupBackgroundDoubleClick] Handler installed');
   }
@@ -2085,12 +2191,14 @@ export class Dashboard {
   onDragUpdate() {}
 
   onMainDisplayChange() {
+    if (this._isDestroyed) return;
     // Check suspension before scheduling
     if (this._suspendDisplayChange) return;
     if (this._displayChangeScheduled) return;
     this._displayChangeScheduled = true;
 
     requestAnimationFrame(() => {
+      if (this._isDestroyed) return;
       // Double-check suspension inside RAF callback
       if (this._suspendDisplayChange) {
         this._displayChangeScheduled = false;
@@ -2728,6 +2836,27 @@ export class Dashboard {
 
     // Trigger display update to reflect changes
     this.onMainDisplayChange();
+  }
+
+  /** Whether a node or an edge is selected. */
+  hasSelection() {
+    const edges = [];
+    this.main.root.getAllEdges(true, edges);
+    return edges.length > 0 || this.getSelectedNodes().length > 0;
+  }
+
+  /**
+   * Zoom to the whole graph after loading, and select the outermost node, as a
+   * double-click on the background does. A selection made before this is kept.
+   */
+  zoomToRootAfterLoading() {
+    const { root } = this.main;
+    if (this._isDestroyed || !root) return;
+    if (this.hasSelection()) {
+      this.zoomToBoundingBox(this.computeSaneNodeBoundingBox(root));
+    } else {
+      this.handleNodeDblClick(root, null);
+    }
   }
 
   deselectAll() {

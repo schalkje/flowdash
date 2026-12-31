@@ -201,11 +201,7 @@ export class ZoomManager {
 
     if (this.dashboard._shouldZoomToRootOnInit) {
       this.dashboard._shouldZoomToRootOnInit = false;
-      setTimeout(() => {
-        if (this.dashboard.main?.root) {
-          this.dashboard.handleNodeDblClick(this.dashboard.main.root, null);
-        }
-      }, 100);
+      setTimeout(() => this.dashboard.zoomToRootAfterLoading(), 100);
     }
   }
 

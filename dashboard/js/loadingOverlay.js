@@ -33,6 +33,8 @@ export class LoadingOverlay {
     this.stageHistoryEl = null;
     this.timer = null;
     this.displayTimer = null;
+    this.hideTimer = null;
+    this.ownContainer = null;
     this.baseText = 'initializing';
     this.shownAt = 0;
     this.totalStartTime = 0;
@@ -74,6 +76,7 @@ export class LoadingOverlay {
     container.style.zIndex = '20000';
 
     this.hostElement.appendChild(container);
+    this.ownContainer = container;
     this.containerCreated = true;
 
     return container;
@@ -87,6 +90,29 @@ export class LoadingOverlay {
       this.el.parentElement.remove();
       this.containerCreated = false;
     }
+  }
+
+  /**
+   * Stop every timer and remove what this overlay added. Dashboards beside each
+   * other can share one container, so that goes only when nothing is left in it.
+   */
+  destroy() {
+    clearTimeout(this.hideTimer);
+    this.hideTimer = null;
+    this.stopDots();
+    this.stopDisplayTimer();
+    const containers = [this.el?.parentElement, this.ownContainer];
+    this.el?.remove();
+    containers.forEach((container) => {
+      if (container && !container.children.length) container.remove();
+    });
+    this.el = null;
+    this.dotsEl = null;
+    this.textEl = null;
+    this.timerEl = null;
+    this.stageHistoryEl = null;
+    this.ownContainer = null;
+    this.hostElement = null;
   }
 
   /**
@@ -434,7 +460,7 @@ export class LoadingOverlay {
     const delay = Math.max(minDelay, finalMessageDelay);
     console.log('🔴 LoadingOverlay.hideLoading() - Elapsed:', elapsed, 'ms, delay:', delay, 'ms');
 
-    setTimeout(() => {
+    this.hideTimer = setTimeout(() => {
       if (!this.el) return;
 
       console.log('🔴 LoadingOverlay.hideLoading() timeout - Hiding overlay');
