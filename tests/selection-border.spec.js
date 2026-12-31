@@ -1,6 +1,6 @@
-// The border of a selected node, in every theme and with every status.
+// The border of a selected node or container, in every theme and with every status.
 import { test, expect } from '@playwright/test';
-import { nodeById, settled } from './helpers/canvas.js';
+import { nodeById, openDemo, settled } from './helpers/canvas.js';
 import { baselineData, loadDashboard } from './helpers/api-hooks.js';
 
 const STATUSES = [
@@ -35,12 +35,19 @@ const data = () => ({
   ...baselineData(),
   nodes: [
     {
-      id: 'lane',
-      label: 'Lane',
-      type: 'Lane',
+      id: 'root',
+      label: 'Root',
+      type: 'Columns',
       children: [
-        { id: 'rect', label: 'Rect', type: 'Node' },
-        { id: 'circle', label: 'Circle', type: 'Circle' },
+        {
+          id: 'lane',
+          label: 'Lane',
+          type: 'Lane',
+          children: [
+            { id: 'rect', label: 'Rect', type: 'Node' },
+            { id: 'circle', label: 'Circle', type: 'Circle' },
+          ],
+        },
       ],
     },
   ],
@@ -89,6 +96,22 @@ async function borders(page, id, selectId = id) {
     },
     { statuses: STATUSES, target: selectId },
   );
+}
+
+/** The border colour around container `id`, before and after it is selected. */
+async function containerBorder(page, id) {
+  const border = nodeById(page, id).locator(':scope > .zone-container > .container-border');
+  await expect(border).toHaveCount(1);
+  return border.evaluate((element, target) => {
+    const node = /** @type {any} */ (window).dashboard.main.root.getNode(target);
+    const read = () => getComputedStyle(element).stroke;
+    node.selected = false;
+    const before = read();
+    node.selected = true;
+    const after = read();
+    node.selected = false;
+    return { before, after };
+  }, id);
 }
 
 /** Distance between two computed colours. No border at all differs from any. */
@@ -145,3 +168,43 @@ for (const base of [true, false]) {
     }
   });
 }
+
+test.describe('Containers', () => {
+  const TRANSPARENT = 'rgba(0, 0, 0, 0)';
+
+  for (const theme of [...THEMES, ...HIGH_CONTRAST_THEMES]) {
+    test(`${theme}: a selected container has a border, the outermost one has not`, async ({
+      page,
+    }) => {
+      await openInTheme(page, theme, { base: true });
+      const expanded = await containerBorder(page, 'lane');
+      expect(expanded.before).toBe(TRANSPARENT);
+      expect(expanded.after).not.toBe(TRANSPARENT);
+      expect(await containerBorder(page, 'root')).toEqual({
+        before: TRANSPARENT,
+        after: TRANSPARENT,
+      });
+
+      await page.evaluate(() => {
+        /** @type {any} */ (window).dashboard.main.root.getNode('lane').collapsed = true;
+      });
+      await settled(page);
+      expect(await containerBorder(page, 'lane')).toEqual(expanded);
+    });
+  }
+});
+
+test('the minimap does not keep an old selection', async ({ page }) => {
+  await openDemo(page, '/04_laneNodes/01_simple-tests/01_default-mode/default-mode.html');
+  const drawn = page.locator('.minimap g[id="rect1"]');
+  await expect(drawn).not.toHaveCount(0);
+  await page.evaluate(() => {
+    const { flowdash } = /** @type {any} */ (window);
+    flowdash.deselectAll();
+    flowdash.main.root.getNode('rect1').selected = true;
+    flowdash.minimap.update();
+  });
+  await expect(nodeById(page, 'rect1')).toHaveClass(/\bselected\b/);
+  await expect(drawn).not.toHaveCount(0);
+  await expect(page.locator('.minimap .selected')).toHaveCount(0);
+});

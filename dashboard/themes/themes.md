@@ -108,11 +108,12 @@ All themes use CSS custom properties (variables) for easy customization. Modify 
 
 ## Selection border
 
-Each theme sets `--fd-selection`: the border colour of a selected rectangular or circle node. The two high-contrast themes use `--fd-accent` instead, with a wider border and a glow.
+Each theme sets `--fd-selection`: the border colour of a selected node or container. The two high-contrast themes use `--fd-accent` instead, and give a selected node a wider border and a glow.
 
 - Choose a colour that is easy to tell from every status border in the theme. `tests/selection-border.spec.js` checks this for all statuses.
 - Use the selector `.selected > .shape[status]` and keep the rule at the end of the file, so that it wins from the status rules. Without the `>`, every node inside a selected container would look selected too.
-- A selected container is not covered by this rule: it shows its own `.container-border`.
+- A selected container shows the same colour on its own `.container-border`, by a rule in the base `flowdash.css`. The outermost container is left out, because every dashboard selects it when it loads.
+- The minimap does not show the selection.
 
 ## Container state styling guidelines
 

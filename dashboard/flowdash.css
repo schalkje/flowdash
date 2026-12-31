@@ -657,9 +657,11 @@ text {
   ry: 4;
 }
 
-.container-border.selected {
-  stroke: #007bff;
-  stroke-width: 2;
+/* The border of the selected container itself, expanded or collapsed. Not for the
+   outermost container: every dashboard selects that one when it loads. */
+:not(.dashboard) > .selected > .zone-container > .container-border {
+  stroke: var(--fd-selection, var(--fd-accent, #007bff));
+  stroke-width: 3;
 }
 
 .container-shape.hover {
