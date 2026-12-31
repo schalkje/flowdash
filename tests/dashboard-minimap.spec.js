@@ -140,3 +140,61 @@ test('a rebuild that fails does not leave the old minimap behind', async ({ page
   expect(failed).toBe(true);
   await expect(cockpit).toHaveCount(0);
 });
+
+test('a collapsed minimap shows the new graph when expanded after setData', async ({ page }) => {
+  await page.clock.install();
+  await loadDashboard(page, data('Old'));
+  const minimap = page.locator('#graph-host .zoom-cockpit .minimap');
+  await page.clock.runFor(100);
+  await expect(minimap).toContainText('Old');
+
+  await page.evaluate(async (input) => {
+    window.dashboard.minimap.setCollapsed(true);
+    input.settings.minimap.collapsed = true;
+    await window.dashboard.setData(input);
+  }, data('New'));
+  await page.clock.runFor(1000);
+  await page.evaluate(() => window.dashboard.minimap.setCollapsed(false));
+  await page.clock.runFor(100);
+  await expect(minimap).toContainText('New');
+  await expect(minimap).not.toContainText('Old');
+});
+
+test('the viewport box follows the pointer after setData changes the graph size', async ({
+  page,
+}) => {
+  const small = data('Small');
+  const wide = data('Wide');
+  small.settings.minimap.pinned = true;
+  wide.settings.minimap.pinned = true;
+  for (let i = 0; i < 16; i++) {
+    wide.nodes[0].children.push({
+      id: `extra-${i}`,
+      label: `Extra ${i}`,
+      type: 'Lane',
+      children: [{ id: `extra-leaf-${i}`, label: `E${i}`, type: 'Node' }],
+    });
+  }
+  await loadDashboard(page, small);
+  const cockpit = page.locator('#graph-host .zoom-cockpit');
+  await expect(cockpit.locator('.minimap')).toContainText('Small');
+  await page.evaluate((input) => window.dashboard.setData(input), wide);
+  await expect(cockpit.locator('.minimap')).toContainText('Wide');
+  // The loading overlay covers the minimap until loading has finished.
+  await expect(page.locator('.flowdash-loading-container:visible')).toHaveCount(0);
+
+  const iris = cockpit.locator('.iris');
+  const left = () => iris.evaluate((node) => node.getBoundingClientRect().left);
+  // The background fills the visible part of the minimap.
+  const map = await cockpit.locator('.background').boundingBox();
+  const x = map.x + map.width / 2;
+  const y = map.y + map.height / 2;
+  const before = await left();
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 30, y, { steps: 5 });
+  await page.mouse.up();
+  const moved = (await left()) - before;
+  expect(moved).toBeGreaterThan(27);
+  expect(moved).toBeLessThan(33);
+});

@@ -49,6 +49,7 @@ export class Minimap {
     this.state = { showTimer: null, hideTimer: null, interacting: false, wheelTimer: null };
 
     this._isInitialized = false;
+    this._updatePending = false;
 
     // url(#id) takes the first match in the document, so ids must differ per minimap.
     const instanceId = nextInstanceId++;
@@ -133,7 +134,6 @@ export class Minimap {
       this.width = this.width || this.targetWidthPx || 240;
       this.height = this.height || this.targetHeightPx || 160;
     }
-    this.scale = Math.min(this.width / contentBBox.width, this.height / contentBBox.height);
     this.updateViewboxAndMasks(contentBBox);
 
     // Update minimap content and sync with current zoom
@@ -561,6 +561,7 @@ export class Minimap {
     mm.collapsed = !!collapsed;
     if (this.svg) {
       this.svg.style('display', collapsed ? 'none' : 'block');
+      if (!collapsed && this._updatePending) this.update();
     }
     if (this.scaleText) {
       this.scaleText.style('display', collapsed ? 'none' : 'block');
@@ -903,9 +904,7 @@ export class Minimap {
     this.svg.call(zoom);
     this.zoom = zoom;
 
-    // compute the scale of the minimap compared to the content bounds
     const contentBBox = this.dashboard.getContentBBox();
-    this.scale = Math.min(this.width / contentBBox.width, this.height / contentBBox.height);
 
     // set minimap viewBox to content bounds so there's no large whitespace
     this.updateViewboxAndMasks(contentBBox);
@@ -996,7 +995,10 @@ export class Minimap {
     // Use requestAnimationFrame to Wait for the Next Render Cycle
     requestAnimationFrame(() => {
       // Performance optimization: Only update minimap content if not collapsed
-      if (this.svg && this.svg.style('display') !== 'none') {
+      if (!this.svg) return;
+      // While collapsed, only remember that the content is outdated
+      this._updatePending = this.svg.style('display') === 'none';
+      if (!this._updatePending) {
         // Performance optimization: Use a lighter approach for large dashboards
         const allNodes = this.dashboard.main.root.getAllNodes(false);
         if (allNodes.length > 100) {
@@ -1117,9 +1119,11 @@ export class Minimap {
     }
   }
 
-  // Set minimap viewBox and mask geometry to match content bounds
+  // Set minimap viewBox, scale and mask geometry to match content bounds
   updateViewboxAndMasks(contentBBox) {
     if (!this.svg) return;
+    // Dragging the eye divides by this scale, so it must always match the viewBox
+    this.scale = Math.min(this.width / contentBBox.width, this.height / contentBBox.height);
     // Update the minimap viewBox to content bounds to avoid whitespace
     this.svg.attr(
       'viewBox',
