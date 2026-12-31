@@ -7,6 +7,7 @@
   --fd-accent: #2563eb;
   --fd-border: #e5e7eb;
   --fd-edge: #3b82f6;
+  --fd-selection: #7c3aed; /* border of the selected node; differs from every status border */
 
   /* Validation-state palette — flat: clean modern flat colors. */
   --fd-validation-state-error: #ef4444;
@@ -513,3 +514,10 @@ text,
   fill-opacity: 0.8 !important;
   stroke-opacity: 0.6 !important;
 } */
+
+/* Border of the selected node. Last in the file and with [status], so that it wins
+   from the status rules above; with >, so that it skips nodes inside a container. */
+.selected > .shape[status] {
+  stroke: var(--fd-selection) !important;
+  stroke-width: 3px !important;
+}

@@ -501,7 +501,8 @@ text {
 }
 
 .rect.label,
-.node.label {
+.node.label,
+.circle.label {
   text-anchor: middle;
   dominant-baseline: middle;
 }
@@ -545,9 +546,10 @@ text {
 
 /* default styles */
 
-.selected .shape {
-  stroke: rgb(53, 53, 175);
-  /* stroke-opacity: 0.95; */
+/* Only the shape of the selected node itself, not those of the nodes inside a
+   selected container. Each theme sets --fd-selection. */
+.selected > .shape {
+  stroke: var(--fd-selection, rgb(53, 53, 175)) !important;
   stroke-opacity: 1;
   stroke-width: 3;
   opacity: 0.8;
@@ -655,9 +657,11 @@ text {
   ry: 4;
 }
 
-.container-border.selected {
-  stroke: #007bff;
-  stroke-width: 2;
+/* The border of the selected container itself, expanded or collapsed. Not for the
+   outermost container: every dashboard selects that one when it loads. */
+:not(.dashboard) > .selected > .zone-container > .container-border {
+  stroke: var(--fd-selection, var(--fd-accent, #007bff));
+  stroke-width: 3;
 }
 
 .container-shape.hover {
