@@ -1,5 +1,7 @@
 import { getBoundingBoxRelativeToParent } from './utils.js';
 
+let nextInstanceId = 1;
+
 export class Minimap {
   constructor(dashboard) {
     this.dashboard = dashboard;
@@ -12,30 +14,6 @@ export class Minimap {
     this.scale = 1;
     this.targetWidthPx = 240;
     this.targetHeightPx = 160;
-
-    // CRITICAL FIX: Clean up any existing zoom-cockpit elements that might be left behind
-    try {
-      if (typeof document !== 'undefined') {
-        // Remove any orphaned zoom-cockpit elements from the DOM
-        const existingCockpits = document.querySelectorAll('.zoom-cockpit');
-        existingCockpits.forEach((cockpit) => {
-          if (
-            cockpit.parentElement &&
-            cockpit.parentElement.classList.contains('zoom-overlay-host')
-          ) {
-            cockpit.remove();
-          }
-        });
-
-        // Remove empty overlay hosts
-        const emptyOverlayHosts = document.querySelectorAll('.zoom-overlay-host');
-        emptyOverlayHosts.forEach((host) => {
-          if (host.children.length === 0) {
-            host.remove();
-          }
-        });
-      }
-    } catch {}
 
     // UI Elements
     this.cockpit = null;
@@ -70,26 +48,14 @@ export class Minimap {
     // State management
     this.state = { showTimer: null, hideTimer: null, interacting: false, wheelTimer: null };
 
-    // CRITICAL FIX: Track initialization state to prevent duplicates
     this._isInitialized = false;
+    this._updatePending = false;
 
-    // CRITICAL FIX: Set up periodic duplicate detection and cleanup
-    this._duplicateCheckInterval = null;
-    this._setupDuplicateDetection();
-  }
-
-  /**
-   * Set up periodic duplicate detection to catch any runtime duplications
-   */
-  _setupDuplicateDetection() {
-    try {
-      if (typeof window !== 'undefined') {
-        // Check every 5 seconds for duplicates
-        this._duplicateCheckInterval = setInterval(() => {
-          this.removeDuplicates();
-        }, 5000);
-      }
-    } catch {}
+    // url(#id) takes the first match in the document, so ids must differ per minimap.
+    const instanceId = nextInstanceId++;
+    this.fadeMaskId = `fade-mask-${instanceId}`;
+    this.pupilClipId = `pupil-clip-${instanceId}`;
+    this.desaturateId = `mm-desaturate-${instanceId}`;
   }
 
   getActiveThemeName() {
@@ -168,7 +134,6 @@ export class Minimap {
       this.width = this.width || this.targetWidthPx || 240;
       this.height = this.height || this.targetHeightPx || 160;
     }
-    this.scale = Math.min(this.width / contentBBox.width, this.height / contentBBox.height);
     this.updateViewboxAndMasks(contentBBox);
 
     // Update minimap content and sync with current zoom
@@ -179,25 +144,21 @@ export class Minimap {
     this.updateViewport(transform);
   }
 
-  /**
-   * Check for and remove any duplicate zoom-cockpit elements
-   * This is a safety measure to prevent the duplication issue
-   */
+  /** Clean up only after the dashboard has mounted its SVG. */
   removeDuplicates() {
-    try {
-      if (typeof document !== 'undefined') {
-        const allCockpits = document.querySelectorAll('.zoom-cockpit');
-        if (allCockpits.length > 1) {
-          console.warn(`Found ${allCockpits.length} zoom-cockpit elements, removing duplicates`);
+    const container = this.dashboard.main.svg?.node()?.parentElement;
+    if (!container) return;
 
-          // Keep only the first one (which should be the current one)
-          for (let i = 1; i < allCockpits.length; i++) {
-            allCockpits[i].remove();
-          }
-        }
-      }
-    } catch (e) {
-      console.warn('Error removing duplicate elements:', e);
+    // Older dashboards put the cockpit directly beside the SVG. Keep nested dashboards intact.
+    const current = this.cockpit?.node();
+    const cockpits = container.querySelectorAll(
+      ':scope > .zoom-cockpit, :scope > .zoom-overlay-host > .zoom-cockpit',
+    );
+    for (const cockpit of cockpits) {
+      if (cockpit !== current) cockpit.remove();
+    }
+    for (const host of container.querySelectorAll(':scope > .zoom-overlay-host')) {
+      if (!host.children.length) host.remove();
     }
   }
 
@@ -215,10 +176,11 @@ export class Minimap {
    */
   safeInitialize() {
     if (this.isProperlyInitialized()) {
-      return; // Already properly initialized
+      // setData replaces the graph while reusing the existing minimap.
+      this.update();
+      return;
     }
 
-    // CRITICAL FIX: Remove any duplicates before initialization
     this.removeDuplicates();
 
     // If partially initialized, clean up first
@@ -285,13 +247,12 @@ export class Minimap {
     } catch {}
 
     // Create or reuse an overlay host that fills the content box (inside padding)
-    let overlayHost = d3.select(graphContainer).select('.zoom-overlay-host');
+    let overlayHost = d3.select(graphContainer).select(':scope > .zoom-overlay-host');
     if (overlayHost.empty()) {
       overlayHost = d3.select(graphContainer).append('div').attr('class', 'zoom-overlay-host');
     }
 
-    // CRITICAL FIX: Remove any existing zoom-cockpit elements to prevent duplication
-    overlayHost.selectAll('.zoom-cockpit').remove();
+    overlayHost.selectAll(':scope > .zoom-cockpit').remove();
 
     // Size and place host to account for container padding
     try {
@@ -600,6 +561,7 @@ export class Minimap {
     mm.collapsed = !!collapsed;
     if (this.svg) {
       this.svg.style('display', collapsed ? 'none' : 'block');
+      if (!collapsed && this._updatePending) this.update();
     }
     if (this.scaleText) {
       this.scaleText.style('display', collapsed ? 'none' : 'block');
@@ -942,9 +904,7 @@ export class Minimap {
     this.svg.call(zoom);
     this.zoom = zoom;
 
-    // compute the scale of the minimap compared to the content bounds
     const contentBBox = this.dashboard.getContentBBox();
-    this.scale = Math.min(this.width / contentBBox.width, this.height / contentBBox.height);
 
     // set minimap viewBox to content bounds so there's no large whitespace
     this.updateViewboxAndMasks(contentBBox);
@@ -961,10 +921,10 @@ export class Minimap {
     const themeName = this.getActiveThemeName();
     this.useDesaturateLayering = themeName === 'cyberpunk';
     if (this.useDesaturateLayering) {
-      const filt = defs.append('filter').attr('id', 'mm-desaturate');
+      const filt = defs.append('filter').attr('id', this.desaturateId);
       filt.append('feColorMatrix').attr('type', 'saturate').attr('values', 0);
       // ClipPath for colored pupil region
-      const pupilClip = defs.append('clipPath').attr('id', 'pupil-clip');
+      const pupilClip = defs.append('clipPath').attr('id', this.pupilClipId);
       pupilClip
         .append('rect')
         .attr('id', 'pupil-clip-rect')
@@ -973,7 +933,7 @@ export class Minimap {
         .attr('width', this.eye.width)
         .attr('height', this.eye.height);
     }
-    const eye = defs.append('mask').attr('id', 'fade-mask');
+    const eye = defs.append('mask').attr('id', this.fadeMaskId);
     eye
       .append('rect')
       .attr('id', 'eyeball')
@@ -1004,11 +964,11 @@ export class Minimap {
       this.grayGroup = this.svg
         .append('g')
         .attr('class', 'minimap minimap-gray')
-        .attr('filter', 'url(#mm-desaturate)');
+        .attr('filter', `url(#${this.desaturateId})`);
       this.colorGroup = this.svg
         .append('g')
         .attr('class', 'minimap minimap-color')
-        .attr('clip-path', 'url(#pupil-clip)');
+        .attr('clip-path', `url(#${this.pupilClipId})`);
     }
 
     this.svg
@@ -1018,7 +978,7 @@ export class Minimap {
       .attr('height', contentBBox.height)
       .attr('x', contentBBox.x)
       .attr('y', contentBBox.y)
-      .attr('mask', 'url(#fade-mask)');
+      .attr('mask', `url(#${this.fadeMaskId})`);
 
     this.svg
       .append('rect')
@@ -1035,7 +995,10 @@ export class Minimap {
     // Use requestAnimationFrame to Wait for the Next Render Cycle
     requestAnimationFrame(() => {
       // Performance optimization: Only update minimap content if not collapsed
-      if (this.svg && this.svg.style('display') !== 'none') {
+      if (!this.svg) return;
+      // While collapsed, only remember that the content is outdated
+      this._updatePending = this.svg.style('display') === 'none';
+      if (!this._updatePending) {
         // Performance optimization: Use a lighter approach for large dashboards
         const allNodes = this.dashboard.main.root.getAllNodes(false);
         if (allNodes.length > 100) {
@@ -1059,8 +1022,7 @@ export class Minimap {
       if (this.grayGroup) this.grayGroup.selectAll('*').remove();
       if (this.colorGroup) this.colorGroup.selectAll('*').remove();
     } else {
-      const minimap = d3.select('.minimap');
-      minimap.selectAll('*').remove();
+      this.svg.select('.minimap').selectAll('*').remove();
     }
 
     // Create simplified rectangles for each node
@@ -1102,8 +1064,7 @@ export class Minimap {
       drawRects(this.grayGroup);
       drawRects(this.colorGroup);
     } else {
-      const minimap = d3.select('.minimap');
-      drawRects(minimap);
+      drawRects(this.svg.select('.minimap'));
     }
   }
 
@@ -1122,7 +1083,7 @@ export class Minimap {
       this.container = this.grayGroup; // keep a reference for compatibility
     } else {
       const clone = sourceNode ? sourceNode.cloneNode(true) : null;
-      const minimap = d3.select('.minimap');
+      const minimap = this.svg.select('.minimap');
       minimap.selectAll('*').remove();
       if (clone) minimap.node().appendChild(clone);
       this.container = d3.select(clone);
@@ -1158,9 +1119,11 @@ export class Minimap {
     }
   }
 
-  // Set minimap viewBox and mask geometry to match content bounds
+  // Set minimap viewBox, scale and mask geometry to match content bounds
   updateViewboxAndMasks(contentBBox) {
     if (!this.svg) return;
+    // Dragging the eye divides by this scale, so it must always match the viewBox
+    this.scale = Math.min(this.width / contentBBox.width, this.height / contentBBox.height);
     // Update the minimap viewBox to content bounds to avoid whitespace
     this.svg.attr(
       'viewBox',
@@ -1265,12 +1228,6 @@ export class Minimap {
         clearTimeout(this.state.wheelTimer);
         this.state.wheelTimer = null;
       }
-
-      // CRITICAL FIX: Clean up duplicate detection interval
-      if (this._duplicateCheckInterval) {
-        clearInterval(this._duplicateCheckInterval);
-        this._duplicateCheckInterval = null;
-      }
     } catch {}
 
     try {
@@ -1284,7 +1241,7 @@ export class Minimap {
 
       // CRITICAL FIX: Also remove any other zoom-cockpit elements that might exist
       if (this.overlayHost) {
-        this.overlayHost.selectAll('.zoom-cockpit').remove();
+        this.overlayHost.selectAll(':scope > .zoom-cockpit').remove();
 
         // If overlay host is empty, remove it too to prevent accumulation
         if (this.overlayHost.selectAll('*').empty()) {

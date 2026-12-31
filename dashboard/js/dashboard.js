@@ -527,34 +527,9 @@ export class Dashboard {
 
   // --- Selection bounding box helpers ---
 
-  /**
-   * Global cleanup method to remove any orphaned zoom-cockpit elements
-   * This prevents the duplication issue that can occur after expand/collapse operations
-   */
+  /** Remove stale minimaps on initialization and data changes. */
   cleanupOrphanedElements() {
-    try {
-      if (typeof document !== 'undefined') {
-        // Remove any orphaned zoom-cockpit elements that might exist outside the current minimap instance
-        const allCockpits = document.querySelectorAll('.zoom-cockpit');
-        allCockpits.forEach((cockpit) => {
-          // Only remove if it's not the current minimap's cockpit
-          if (cockpit !== this.minimap?.cockpit?.node()) {
-            console.warn('Removing orphaned zoom-cockpit element');
-            cockpit.remove();
-          }
-        });
-
-        // Remove empty overlay hosts
-        const emptyOverlayHosts = document.querySelectorAll('.zoom-overlay-host');
-        emptyOverlayHosts.forEach((host) => {
-          if (host.children.length === 0) {
-            host.remove();
-          }
-        });
-      }
-    } catch (e) {
-      console.warn('Error during cleanup of orphaned elements:', e);
-    }
+    this.minimap.removeDuplicates();
   }
 
   renderSelectionBoundingBox(bbox) {
@@ -796,6 +771,8 @@ export class Dashboard {
 
     const div = this.initializeSvg(mainDivSelector);
     this.main.svg = div.svg;
+    // Remove a previous dashboard's minimap now, so it is gone even if loading fails.
+    this.cleanupOrphanedElements();
     // SVG is now in the DOM; this is the earliest moment the user can see
     // anything dashboard-related. Capture as firstPaintMs.
     this.performanceMetrics.paintMetrics.firstPaintMs = performance.now() - t0;

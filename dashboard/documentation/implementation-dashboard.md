@@ -240,7 +240,8 @@ initializeMinimap() {
 createMinimapElements() {
   // Create mask for viewport indicator
   const defs = this.minimap.svg.append("defs");
-  const eye = defs.append("mask").attr("id", "fade-mask");
+  // The id is unique per minimap: url(#id) takes the first match in the document.
+  const eye = defs.append("mask").attr("id", this.minimap.fadeMaskId);
 
   eye.append("rect")
     .attr("id", "eyeball")
@@ -274,7 +275,7 @@ createMinimapElements() {
     .attr("height", "100%")
     .attr("x", -this.main.width/2)
     .attr("y", -this.main.height/2)
-    .attr("mask", "url(#fade-mask)");
+    .attr("mask", `url(#${this.minimap.fadeMaskId})`);
 
   this.minimap.svg
     .append("rect")
