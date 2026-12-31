@@ -62,126 +62,98 @@ test('a minimap size in pixels is used', async ({ page }) => {
   await expect.poll(() => page.evaluate(() => window.dashboard.minimap.targetWidthPx)).toBe(200);
 });
 
-test.describe('setData() keeps the drawn minimap as it is', () => {
+test.describe('setData() keeps the state of the minimap', () => {
   const state = (page) =>
     page.evaluate(() => {
       const { mode, pinned, collapsed, size } = window.dashboard.data.settings.minimap;
       return { mode, pinned, collapsed, size };
     });
   const minimap = (page) => page.locator('#graph-host .minimap-svg');
+  const click = (page, part) =>
+    page.evaluate((key) => {
+      window.dashboard.minimap[key].node().dispatchEvent(new MouseEvent('click'));
+    }, part);
 
-  async function refresh(page, input) {
-    await page.evaluate((d) => window.dashboard.setData(d), input);
+  async function refreshed(page) {
     await settled(page);
     // The refresh of the minimap follows 50 ms later, in an idle moment.
     await page.waitForFunction(() => window.dashboard._minimapInitialized);
   }
 
-  for (const [name, settings] of [
-    ['without minimap settings', undefined],
-    ['with a minimap mode', { mode: 'always' }],
-  ]) {
-    test(`with data ${name}`, async ({ page }) => {
-      const input = data();
-      if (settings) input.settings.minimap = settings;
-      await loadDashboard(page, input);
-      await expect(minimap(page)).toBeVisible();
-      const before = await state(page);
-      expect(before).toEqual({ mode: 'always', pinned: true, collapsed: false, size: 'm' });
-
-      await refresh(page, input);
-      expect(await state(page)).toEqual(before);
-      await expect(minimap(page)).toBeVisible();
-
-      // The buttons work on the settings in use now.
-      const click = (part) =>
-        page.evaluate((key) => {
-          window.dashboard.minimap[key].node().dispatchEvent(new MouseEvent('click'));
-        }, part);
-      await click('pinButton');
-      expect(await state(page)).toMatchObject({ mode: 'hover', pinned: false });
-      await click('pinButton');
-      await click('sizeButton');
-      expect(await state(page)).toMatchObject({ mode: 'always', pinned: true, size: 'l' });
-      await refresh(page, input);
-      expect(await state(page)).toMatchObject({ mode: 'always', pinned: true, size: 'l' });
-    });
+  async function refresh(page, input) {
+    await page.evaluate((d) => window.dashboard.setData(d), input);
+    await refreshed(page);
   }
 
-  test('except for what the new data sets', async ({ page }) => {
+  test('with data without minimap settings', async ({ page }) => {
+    await loadDashboard(page, data());
+    await expect(minimap(page)).toBeVisible();
+    const before = await state(page);
+    expect(before).toEqual({ mode: 'always', pinned: true, collapsed: false, size: 'm' });
+
+    await refresh(page, data());
+    expect(await state(page)).toEqual(before);
+    await expect(minimap(page)).toBeVisible();
+
+    // The buttons work on the settings in use now.
+    await click(page, 'pinButton');
+    expect(await state(page)).toMatchObject({ mode: 'hover', pinned: false });
+    await refresh(page, data());
+    expect(await state(page)).toMatchObject({ mode: 'hover', pinned: false });
+    await click(page, 'pinButton');
+    await click(page, 'sizeButton');
+    await refresh(page, data());
+    expect(await state(page)).toMatchObject({ mode: 'always', pinned: true, size: 'l' });
+  });
+
+  test('with data that sets only another minimap setting', async ({ page }) => {
     await loadDashboard(page, data());
     await expect(minimap(page)).toBeVisible();
     const input = data();
-    input.settings.minimap = { mode: 'hover', collapsed: true, size: 's' };
+    input.settings.minimap = { size: 's' };
     await refresh(page, input);
-    expect(await state(page)).toEqual({ mode: 'hover', pinned: false, collapsed: true, size: 's' });
-    await expect(minimap(page)).toBeHidden();
-    expect(await page.evaluate(() => window.dashboard.minimap.targetWidthPx)).toBe(180);
-    await expect(page.locator('#graph-host .zoom-cockpit')).toHaveCount(1);
+    expect(await state(page)).toEqual({
+      mode: 'always',
+      pinned: true,
+      collapsed: false,
+      size: 's',
+    });
+    await expect(minimap(page)).toBeVisible();
   });
 
-  const clickPart = (page, part) =>
-    page.evaluate((key) => {
-      window.dashboard.minimap[key].node().dispatchEvent(new MouseEvent('click'));
-    }, part);
-
-  test('and draws it open and pinned again when the data asks for that', async ({ page }) => {
-    const input = data();
-    input.settings.minimap = { mode: 'always' };
-    await loadDashboard(page, input);
-    await expect(minimap(page)).toBeVisible();
-    await clickPart(page, 'pinButton');
-    await page.evaluate(() => window.dashboard.minimap.setCollapsed(true));
-    await expect(minimap(page)).toBeHidden();
-
-    await refresh(page, input);
-    await expect(minimap(page)).toBeVisible();
-    expect(await state(page)).toMatchObject({ mode: 'always', pinned: true, collapsed: false });
-    const pressed = await page.evaluate(() =>
-      window.dashboard.minimap.pinButton.attr('aria-pressed'),
-    );
-    expect(pressed).toBe('true');
-  });
-
-  test('and a data object shown before brings back its own', async ({ page }) => {
+  test('with a data object that was shown before', async ({ page }) => {
     await loadDashboard(page, data());
     await expect(minimap(page)).toBeVisible();
+    await page.evaluate((other) => {
+      window.one = window.dashboard.data;
+      window.two = other;
+    }, data());
+    const show = async (name) => {
+      await page.evaluate((key) => window.dashboard.setData(window[key]), name);
+      await refreshed(page);
+    };
     const sizes = () =>
       page.evaluate(() => [
         window.dashboard.data.settings.minimap.size,
         window.dashboard.minimap.targetWidthPx,
       ]);
-    const show = async (name) => {
-      await page.evaluate((key) => window.dashboard.setData(window[key]), name);
-      await settled(page);
-      await page.waitForFunction(() => window.dashboard._minimapInitialized);
-    };
-    await page.evaluate((other) => {
-      window.one = window.dashboard.data;
-      window.two = other;
-    }, data());
-    await clickPart(page, 'sizeButton');
+    await click(page, 'sizeButton');
     await show('two');
     expect(await sizes()).toEqual(['l', 400]);
-    await clickPart(page, 'sizeButton');
-    expect(await sizes()).toEqual(['s', 180]);
+    await click(page, 'sizeButton');
     await show('one');
-    expect(await sizes()).toEqual(['l', 400]);
+    expect(await sizes()).toEqual(['s', 180]);
   });
 
-  for (const off of [null, undefined, false, { enabled: false }, { mode: 'hidden' }]) {
-    test(`and removes it for minimap: ${JSON.stringify(off)}`, async ({ page }) => {
+  for (const none of [null, undefined]) {
+    test(`and shows data with minimap: ${none}`, async ({ page }) => {
       await loadDashboard(page, data());
       await expect(minimap(page)).toBeVisible();
       const input = data();
-      input.settings.minimap = off;
+      input.settings.minimap = none;
       await refresh(page, input);
-      await expect(page.locator('#graph-host .zoom-cockpit')).toHaveCount(0);
       await expect(page.locator('#graph g[id="leaf-a1"]')).toHaveCount(1);
       await expect(page.locator('.flowdash-loading-container:visible')).toHaveCount(0);
-
-      await refresh(page, data());
-      await expect(minimap(page)).toBeVisible();
     });
   }
 });

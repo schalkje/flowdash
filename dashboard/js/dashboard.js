@@ -123,7 +123,7 @@ export class Dashboard {
     });
     this.data = dashboardData;
 
-    this.data.settings = ConfigManager.mergeWithDefaults(this.data.settings);
+    this.data.settings = this._mergeSettings(this.data.settings);
 
     // Pre-render state tracking
     this._suspendStatusChanges = false;
@@ -730,11 +730,9 @@ export class Dashboard {
   async _setDataContinue(newDashboardData) {
     const userSettings =
       newDashboardData && newDashboardData.settings ? newDashboardData.settings : {};
-    const shownMinimap = this.minimap?.svg ? this._data.settings.minimap : null;
     this._data = newDashboardData || {};
     this._writtenSettings = userSettings;
-    this._data.settings = ConfigManager.mergeWithDefaults(userSettings);
-    if (shownMinimap) this._refreshMinimap(shownMinimap, userSettings.minimap);
+    this._data.settings = this._mergeSettings(userSettings);
     try {
       const fallbackRatio = this.main && this.main.divRatio ? this.main.divRatio : 16 / 9;
       if (!this._data.settings.divRatio || !(this._data.settings.divRatio > 0)) {
@@ -810,28 +808,21 @@ export class Dashboard {
   }
 
   /**
-   * A refresh keeps the state of the minimap that is drawn, except for what the new
-   * data sets itself. When that gives other settings, the minimap is removed here, and
-   * the start-up that follows a refresh draws it again if the settings ask for one.
-   * @param {object} shown - minimap settings in use until now
-   * @param {object} [written] - minimap settings as written in the new data
+   * Merges in the defaults. Those of the minimap are this dashboard's own, and data
+   * without minimap settings uses them as they are, not a copy. So what the user
+   * changes on the minimap stays when setData() shows other data.
+   * @param {object} [written] - settings as written in the data
    */
-  _refreshMinimap(shown, written) {
-    const { minimap } = this._data.settings;
-    // Data can turn the minimap off with a value such as null
-    if (minimap && typeof minimap === 'object') {
-      const keep = (key) => {
-        if (written?.[key] === undefined) minimap[key] = shown[key];
-      };
-      keep('size');
-      keep('mode');
-      if (minimap.mode === shown.mode) {
-        keep('pinned');
-        keep('collapsed');
-      }
-      if (JSON.stringify(minimap) === JSON.stringify(shown)) return;
+  _mergeSettings(written) {
+    const merged = ConfigManager.mergeWithDefaults(written);
+    if (merged === written) return merged; // merged before
+    this._minimapDefaults ??= ConfigManager.mergeWithDefaults({}).minimap;
+    if (!written || !('minimap' in written)) {
+      merged.minimap = this._minimapDefaults;
+    } else if (written.minimap && typeof written.minimap === 'object') {
+      merged.minimap = ConfigManager.deepMerge(this._minimapDefaults, written.minimap);
     }
-    this.minimap.destroy();
+    return merged;
   }
 
   /**
