@@ -8,7 +8,7 @@ import { ConfigManager } from './configManager.js';
 import { fetchDashboardFile } from './data.js';
 import { LoadingOverlay, resolveLoadingContainer as resolveLoadingHost } from './loadingOverlay.js';
 import { Minimap } from './minimap.js';
-import ZoomManager from './zoomManager.js';
+import ZoomManager, { endZoomGesture } from './zoomManager.js';
 import { NodeStatus, VALIDATION_STATES } from './nodeBase.js';
 import { VALIDATION_BASELINE_STYLES, VALIDATION_LOUD_STYLES } from './validationIndicators.js';
 import { computeFingerprint, validatePrerenderFreshness } from './prerenderValidator.js';
@@ -132,6 +132,8 @@ export class Dashboard {
     // Map<eventName, Set<handler>>. Snapshot iterated on each emit so handler
     // mutations during emit affect only future emits (D12b in design.md).
     this._eventHandlers = new Map();
+    // Promises of afterRender() that destroy() must settle, as no render follows it
+    this._renderWaiters = new Set();
     // Used by afterRender() to short-circuit when the dashboard is idle.
     // Flipped to true inside _emit('render'); covers prerender, init-end and
     // per-flush emit paths (D10b).
@@ -222,10 +224,16 @@ export class Dashboard {
    * @returns {Promise<void>}
    */
   afterRender() {
-    if (this._hasEmittedSinceInit && !this._displayChangeScheduled) {
+    if (this._isDestroyed || (this._hasEmittedSinceInit && !this._displayChangeScheduled)) {
       return Promise.resolve();
     }
-    return new Promise((resolve) => this.once('render', resolve));
+    return new Promise((resolve) => {
+      this._renderWaiters.add(resolve);
+      this.once('render', () => {
+        this._renderWaiters.delete(resolve);
+        resolve();
+      });
+    });
   }
 
   // --- Pre-Render Methods ---
@@ -737,7 +745,9 @@ export class Dashboard {
 
   _warnIfDestroyed(method) {
     if (this._isDestroyed) {
-      console.warn(`flowdash: ${method}() on a destroyed dashboard does nothing. Create a new one.`);
+      console.warn(
+        `flowdash: ${method}() on a destroyed dashboard does nothing. Create a new one.`,
+      );
     }
     return this._isDestroyed;
   }
@@ -819,6 +829,8 @@ export class Dashboard {
     clearTimeout(this._clickDelayTimer);
     this._clickDelayTimer = null;
     this._eventHandlers.clear();
+    this._renderWaiters.forEach((resolve) => resolve());
+    this._renderWaiters.clear();
     this.onNodeClick = null;
 
     window.removeEventListener('resize', this._onWindowResize);
@@ -847,6 +859,7 @@ export class Dashboard {
     // The rest is shared by every dashboard in this SVG, so leave it to a newer one.
     if (dashboardOfSvg.get(element) !== this) return;
     dashboardOfSvg.delete(element);
+    endZoomGesture(element);
     svg.interrupt().on('.zoom', null).attr('viewBox', null);
     svg.classed('flowdash-fullscreen fullscreen', false);
     svg.selectAll('*').remove();
@@ -2968,6 +2981,7 @@ export class Dashboard {
    * Creates it if necessary
    */
   _ensureLoadingOverlay() {
+    if (this._isDestroyed) return null;
     if (!this.loadingOverlay && this.main?.svg) {
       const container = resolveLoadingHost(this.main.svg);
       this.loadingOverlay = new LoadingOverlay(container);

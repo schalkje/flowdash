@@ -1,5 +1,22 @@
 import { ConfigManager } from './configManager.js';
 
+/**
+ * Ends a drag or wheel zoom that is under way on an element whose zoom behavior
+ * is being removed. During a drag, d3 listens on the window until the button is
+ * released, and `.on('.zoom', null)` on the element does not end that.
+ */
+export function endZoomGesture(element) {
+  const gesture = element.__zooming;
+  if (!gesture) return;
+  delete element.__zooming;
+  if (gesture.wheel) {
+    clearTimeout(gesture.wheel);
+  } else if (gesture.mouse) {
+    d3.select(window).on('mousemove.zoom mouseup.zoom', null);
+    d3.dragEnable(window);
+  }
+}
+
 export class ZoomManager {
   constructor(dashboard) {
     this.dashboard = dashboard;
@@ -81,7 +98,8 @@ export class ZoomManager {
           resolved = true;
           resolve();
         };
-        transition.on('end', done).on('interrupt', done);
+        // d3 sends 'cancel' instead of 'interrupt' when the animation had not started yet
+        transition.on('end', done).on('interrupt', done).on('cancel', done);
       });
     }
     this.dashboard.main.svg.call(this.dashboard.main.zoom.transform, transform);

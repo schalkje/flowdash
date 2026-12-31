@@ -245,6 +245,90 @@ test.describe('destroy()', () => {
     });
   }
 
+  // Each starts something that ends in a promise, and destroys the dashboard at once.
+  for (const [name, start] of [
+    ['afterRender()', (d) => (d.main.root.getNode('lane-b').collapse(), d.afterRender())],
+    ['panToBounds()', (d) => d.panToBounds({ x: 0, y: 0, width: 10, height: 10 })],
+  ]) {
+    test(`settles a pending ${name}`, async ({ page }) => {
+      const errors = collectErrors(page);
+      await loadDashboard(page, data());
+      const outcome = await page.evaluate(async (source) => {
+        const { dashboard } = window;
+        dashboard.main.root.getNode('lane-a').collapse();
+        await dashboard.afterRender();
+        const pending = new Function(`return ${source}`)()(dashboard);
+        dashboard.destroy();
+        const late = new Promise((resolve) => setTimeout(() => resolve('pending'), 2000));
+        const settled = Promise.all([pending, dashboard.afterRender()]).then(() => 'settled');
+        return Promise.race([settled, late]);
+      }, start.toString());
+      expect(outcome).toBe('settled');
+      expect(errors).toEqual([]);
+    });
+  }
+
+  for (const [what, selector] of [
+    ['view', '#graph'],
+    ['minimap', '#graph-host .minimap-svg'],
+  ]) {
+    test(`ends a drag of the ${what}`, async ({ page }) => {
+      const errors = collectErrors(page);
+      const input = data();
+      input.settings.minimap.pinned = true;
+      await loadDashboard(page, input);
+      await expect(page.locator('#graph-host .iris')).toHaveCount(1);
+      // The loading overlay covers everything until loading has finished.
+      await expect(page.locator('.flowdash-loading-container:visible')).toHaveCount(0);
+      const position = () =>
+        page.evaluate(() => {
+          // The view, and the position d3 keeps on the element for the next drag.
+          const { transform, svg } = window.dashboard.main;
+          const { __zoom: kept } = svg.node();
+          return [transform.x, transform.y, kept.x, kept.y];
+        });
+      const before = await position();
+      const box = await page.locator(selector).boundingBox();
+      const [x, y] =
+        what === 'view'
+          ? [box.x + 20, box.y + box.height / 2]
+          : [box.x + box.width / 2, box.y + box.height / 2];
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 15, y + 10, { steps: 3 });
+      await expect.poll(position).not.toEqual(before);
+
+      await page.evaluate(() => window.dashboard.destroy());
+      await page.mouse.move(x + 30, y + 20, { steps: 3 });
+      expect(errors).toEqual([]);
+
+      // A new dashboard takes the element over while the button is still down.
+      await page.evaluate((d) => window.buildDashboard(d), input);
+      const fresh = await position();
+      await page.mouse.move(x + 60, y + 40, { steps: 5 });
+      await page.mouse.up();
+      expect(await position()).toEqual(fresh);
+      // d3 turns text selection off during a drag.
+      const selection = () => {
+        const { style } = document.documentElement;
+        return style.userSelect || style.webkitUserSelect || '';
+      };
+      expect(await page.evaluate(selection)).toBe('');
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test('keeps the loading overlay away afterwards', async ({ page }) => {
+    await loadDashboard(page, data());
+    await page.evaluate(() => {
+      window.dashboard.destroy();
+      window.dashboard.showLoading();
+      window.dashboard.setLoadingStage('late');
+      window.dashboard.hideLoading();
+    });
+    expect(await leftovers(page)).toEqual(NOTHING);
+  });
+
   test('leaves another dashboard on the page alone', async ({ page }) => {
     const errors = collectErrors(page);
     await loadDashboard(page, data());
