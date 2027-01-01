@@ -1230,7 +1230,7 @@ export class Minimap {
     this.svg?.property('__zoom', transform);
   }
 
-  scheduleUpdate(transform) {
+  scheduleUpdate() {
     // Debounced minimap updates to improve zoom performance
     if (this._updateTimeout) {
       clearTimeout(this._updateTimeout);
@@ -1239,7 +1239,8 @@ export class Minimap {
     this._updateTimeout = setTimeout(() => {
       requestAnimationFrame(() => {
         if (!this.svg) return;
-        this.updateViewport(transform);
+        // The view can have changed since the call, as during a drag of the viewport box
+        this.updateViewport(this.dashboard.main.transform);
         this.updateScaleIndicator();
         // Avoid feeding transform into minimap zoom to reduce recursive zoom events
         this.updateVisibilityByZoom();
@@ -1334,34 +1335,15 @@ export class Minimap {
 }
 
 function dragEye(dashboard, dragEvent) {
+  const { main, minimap } = dashboard;
   // The minimap can be destroyed while its viewport box is being dragged
-  if (!dashboard.minimap.svg) return;
-  // Calculate scaled movement for the eye rectangle
-  const scaledDx = dragEvent.dx / dashboard.minimap.scale;
-  const scaledDy = dragEvent.dy / dashboard.minimap.scale;
-
-  // Calculate the new eye position based on the scaled movement
-  const newEyeX = dashboard.minimap.eye.x + scaledDx;
-  const newEyeY = dashboard.minimap.eye.y + scaledDy;
-
-  // Update the eye's position
-  dashboard.minimap.updateEye(
-    newEyeX,
-    newEyeY,
-    dashboard.minimap.eye.width,
-    dashboard.minimap.eye.height,
-  );
-
-  // Calculate the corresponding translation for the main view, maintaining the current scale
-  dashboard.main.transform.x = -newEyeX * dashboard.main.transform.k - dashboard.main.width / 2;
-  dashboard.main.transform.y = -newEyeY * dashboard.main.transform.k - dashboard.main.height / 2;
-
-  // Apply the updated transformation to the main view
+  if (!minimap.svg) return;
+  // From the main view, not from the box: that is updated later, and can still show an older view
+  const { k, x, y } = main.transform;
+  const perPixel = k / minimap.scale;
   const transform = d3.zoomIdentity
-    .translate(dashboard.main.transform.x, dashboard.main.transform.y)
-    .scale(dashboard.main.transform.k);
-  dashboard.main.container.attr('transform', transform);
-
-  // Store the current zoom level at svg level, for the next event
-  dashboard.main.svg.call(dashboard.main.zoom.transform, transform);
+    .translate(x - dragEvent.dx * perPixel, y - dragEvent.dy * perPixel)
+    .scale(k);
+  minimap.updateViewport(transform);
+  main.svg.call(main.zoom.transform, transform);
 }

@@ -274,7 +274,7 @@ export class ZoomManager {
     this.dashboard.main.container.attr('transform', event.transform);
     this.dashboard.minimap?.syncZoom(event.transform);
     if (this.dashboard.minimap?.active) {
-      this.dashboard.minimap.scheduleUpdate(event.transform);
+      this.dashboard.minimap.scheduleUpdate();
     }
     this._syncing = false;
   }
@@ -296,7 +296,7 @@ export class ZoomManager {
     main.container.attr('transform', transform);
     main.svg.call(main.zoom.transform, transform);
     if (this.dashboard.minimap?.active) {
-      this.dashboard.minimap.scheduleUpdate(transform);
+      this.dashboard.minimap.scheduleUpdate();
     }
     this._syncing = false;
   }
