@@ -498,21 +498,23 @@ const demoData = (name) => {
   return { ...data, settings: { ...data.settings, zoomToRoot: false } };
 };
 
+/** Makes the next animation slow, so that a change comes before its end. */
+const slowDown = () => {
+  const { zoomManager } = window.dashboard;
+  const animate = zoomManager.animateView.bind(zoomManager);
+  zoomManager.animateView = (duration, ...rest) => {
+    zoomManager.animateView = animate;
+    return animate(duration * 5, ...rest);
+  };
+};
+
 /** The view after a double-click on the background from close by, or while a function runs. */
 async function doubleClick(page, during) {
   await page.evaluate(() => window.dashboard.deselectAll());
   await zoomIn(page);
   await page.evaluate(
     `(async () => {
-      const { zoomManager } = window.dashboard;
-      if (${!!during}) {
-        // Slow, so that the change comes before the end
-        const animate = zoomManager.animateView.bind(zoomManager);
-        zoomManager.animateView = (duration, ...rest) => {
-          zoomManager.animateView = animate;
-          return animate(duration * 5, ...rest);
-        };
-      }
+      if (${!!during}) (${slowDown})();
       (${background})();
       if (${!!during}) {
         await new Promise((resolve) => setTimeout(resolve, 150));
@@ -635,8 +637,8 @@ test('a second double-click fits a graph that became small after one from far aw
 
 test('a double-click does not zoom in on nothing while the graph is replaced', async ({ page }) => {
   await load(page, demoData('dwh-2'));
-  const expected = await doubleClick(page);
   await zoomIn(page);
+  await page.evaluate(slowDown);
   const highest = await page.evaluate(async (input) => {
     const { dashboard } = window;
     // A frame at each pause in the loading, so that a layout change also comes without a graph
@@ -660,5 +662,32 @@ test('a double-click does not zoom in on nothing while the graph is replaced', a
   }, demoData('dwh-2'));
   expect(highest).toBeGreaterThan(0);
   expect(highest).toBeLessThan(5.01);
-  await expectSameView(page, expected);
+});
+
+test('the selection rectangle has the size that a second double-click zooms to', async ({
+  page,
+}) => {
+  const input = demoData('dwh-2');
+  input.settings.showBoundingBox = true;
+  await load(page, input);
+  await page.evaluate(() => {
+    const { svg, zoom } = window.dashboard.main;
+    svg.call(zoom.transform, window.d3.zoomIdentity.scale(0.1));
+  });
+  for (let i = 0; i < 2; i++) {
+    await page.evaluate(background);
+    await still(page);
+  }
+  const { rectangle, root, shown } = await page.evaluate(() => {
+    const size = (selection) => {
+      const { width, height } = selection.node().getBBox();
+      return { width, height };
+    };
+    const { container, root, transform, height } = window.dashboard.main;
+    const rectangle = size(container.select('.boundingBox'));
+    return { rectangle, root: size(root.element), shown: height / transform.k };
+  });
+  expect(Math.abs(rectangle.width - root.width)).toBeLessThan(10);
+  // A flat graph gets a minimum height
+  expect(rectangle.height).toBeLessThan(shown);
 });

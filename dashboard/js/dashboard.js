@@ -3118,10 +3118,12 @@ export class Dashboard {
     if (nb && nb.boundingBox) {
       // Check if the clicked node is part of the neighborhood
       const insideByNode = nb.nodes && nb.nodes.indexOf(node) !== -1;
+      // The outermost node on its own is measured again: the graph can have changed
+      const onlyRoot = insideByNode && nb.nodes.every((n) => n === this.main.root);
 
-      if (insideByNode) {
+      if (insideByNode && !onlyRoot) {
         // Double-clicking on a node that's part of the active neighborhood - zoom to neighborhood
-        this.zoomToNeighborhood(nb);
+        this.zoomToBoundingBox(nb.boundingBox);
         return;
       }
       // Otherwise, fall through to zoom to the specific node that was clicked
