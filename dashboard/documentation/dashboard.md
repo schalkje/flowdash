@@ -52,7 +52,7 @@ Default interaction model:
 
 - Single click: exclusive selection of exactly one item (either a base node or a container). Clicking another item clears the previous selection.
 - Double‑click on a node (no active neighborhood): computes the node’s neighborhood (using `settings.selector`), selects it, stores it as the active Selection Neighborhood, and zooms to its bounding box.
-- Double‑click within an active neighborhood’s bounding box: zooms to the neighborhood’s bounding box again (without recomputing). Double‑clicking outside the active bounding box on any node creates a new neighborhood for that node and zooms to it.
+- Double‑click within an active neighborhood’s bounding box: zooms to the neighborhood’s bounding box again (without recomputing, unless it holds only the outermost node). Double‑clicking outside the active bounding box on any node creates a new neighborhood for that node and zooms to it.
 - Zoom to root: if `settings.zoomToRoot` is true, the dashboard fits all nodes shortly after loading and selects the outermost node. A node or edge that is already selected by then stays selected.
 - Customization: you can override handlers after initialization:
   - `dashboard.main.root.onClick = (node) => { ... }` for single‑click selection.

@@ -681,6 +681,8 @@ export class Dashboard {
   computeSaneNodeBoundingBox(node) {
     // Start from DOM-based bbox for accuracy
     const bbox = computeBoundingBox(this, [node]);
+    // The outermost node is the whole graph, which has to fit from every zoom level
+    if (node === this.main.root) return bbox;
     const k = this.main.transform.k || 1;
     const minPx = 80; // minimum visual size in pixels
     const minWorld = minPx / k;
@@ -716,6 +718,14 @@ export class Dashboard {
       width: this.main.width,
       height: this.main.height,
     };
+  }
+
+  /** The box of the outermost node in the page, or null when the page does not show it. */
+  getRootBBox() {
+    const { root } = this.main;
+    if (!root?.element?.node()?.getClientRects().length) return null;
+    const bbox = computeBoundingBox(this, [root]);
+    return Object.values(bbox).every(Number.isFinite) ? bbox : null;
   }
 
   recomputeBaselineFit() {
@@ -3029,7 +3039,7 @@ export class Dashboard {
     if (this._isDestroyed || !root) return;
     // A click on a node selects it after a short delay, so one can still be pending.
     if (this._clickDelayTimer || this.hasSelection()) {
-      this.zoomToBoundingBox(this.computeSaneNodeBoundingBox(root));
+      this.zoomToNeighborhood({ nodes: [root] });
     } else {
       this.handleNodeDblClick(root, null);
     }
@@ -3067,11 +3077,12 @@ export class Dashboard {
     }
 
     // Store neighborhood context for subsequent dblclick handling
-    this.selection.neighborhood = {
+    const neighborhood = {
       nodes: neighbors.nodes,
       edges: neighbors.edges,
       boundingBox,
     };
+    this.selection.neighborhood = neighborhood;
 
     // Always draw selection bounding box for neighborhood selection
     this.renderSelectionBoundingBox(boundingBox);
@@ -3085,7 +3096,7 @@ export class Dashboard {
       scale: this.main.transform.k,
     };
 
-    this.zoomToBoundingBox(boundingBox);
+    this.zoomToNeighborhood(neighborhood);
 
     return this.main.boundingbox;
   }
@@ -3108,8 +3119,10 @@ export class Dashboard {
     if (nb && nb.boundingBox) {
       // Check if the clicked node is part of the neighborhood
       const insideByNode = nb.nodes && nb.nodes.indexOf(node) !== -1;
+      // The outermost node on its own is measured again: the graph can have changed
+      const onlyRoot = insideByNode && nb.nodes.every((n) => n === this.main.root);
 
-      if (insideByNode) {
+      if (insideByNode && !onlyRoot) {
         // Double-clicking on a node that's part of the active neighborhood - zoom to neighborhood
         this.zoomToBoundingBox(nb.boundingBox);
         return;
@@ -3127,11 +3140,24 @@ export class Dashboard {
       const bbox = this.computeSaneNodeBoundingBox(node);
       this.deselectAll();
       node.selected = true;
-      this.selection.neighborhood = { nodes: [node], edges: [], boundingBox: bbox };
+      const neighborhood = { nodes: [node], edges: [], boundingBox: bbox };
+      this.selection.neighborhood = neighborhood;
       this.renderSelectionBoundingBox(bbox);
-      this.zoomToBoundingBox(bbox);
+      this.zoomToNeighborhood(neighborhood);
     } else {
       this.zoomToNode(node);
+    }
+  }
+
+  /**
+   * Zooms to the box of a neighborhood. With only the outermost node in it, as after a
+   * double-click on the background, the zoom follows that node when the graph changes.
+   */
+  zoomToNeighborhood({ nodes, boundingBox }) {
+    if (nodes.length && nodes.every((node) => node === this.main.root)) {
+      this.zoomManager.animateToRoot(500);
+    } else {
+      this.zoomToBoundingBox(boundingBox);
     }
   }
 

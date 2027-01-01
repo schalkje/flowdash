@@ -44,6 +44,7 @@ export class ZoomManager {
   constructor(dashboard) {
     this.dashboard = dashboard;
     this.lastContentBounds = null;
+    this.lastRootBounds = null;
     this.lastFitK = 1;
     this._syncing = false;
     /**
@@ -93,11 +94,21 @@ export class ZoomManager {
     return (loading && this.lastContentBounds) || this.dashboard.getContentBBox();
   }
 
-  recomputeBaselineFit(bounds = this.getGraphBounds()) {
+  /**
+   * The box of the outermost node, which can differ from the size of the graph. While new data
+   * loads, or the page does not show the node, it is the last one.
+   */
+  getRootBounds() {
+    const loading = this.dashboard._initialLoading;
+    return (loading && this.lastRootBounds) || this.dashboard.getRootBBox() || this.lastRootBounds;
+  }
+
+  recomputeBaselineFit(bounds = this.getGraphBounds(), rootBounds = this.getRootBounds()) {
     const { fitK, fitTransform } = this.computeFit(bounds);
     this.dashboard.main.fitK = fitK;
     this.dashboard.main.fitTransform = fitTransform;
     this.lastContentBounds = bounds;
+    this.lastRootBounds = rootBounds || this.lastRootBounds;
     this.lastFitK = fitK;
     this.dashboard.minimap.updateScaleIndicator?.();
     return { fitK, fitTransform, bounds };
@@ -148,14 +159,25 @@ export class ZoomManager {
   /**
    * Animates the main view to the whole graph, and follows it: when the baseline fit changes,
    * the same animation goes on from where it is to the new one, and still ends in time.
+   * @param {number} duration
+   * @param {() => object} [computeTarget] another view to go to, computed again at each new baseline
    * @returns {Promise<void>} resolves when the animation ends, or something stops it
    */
-  animateToFit(duration) {
+  animateToFit(duration, computeTarget = () => this.dashboard.main.fitTransform) {
     const { main } = this.dashboard;
     // The baseline can be missing before the first layout change, and old after a resize.
     const content = this.getGraphBounds();
     if (content) Object.assign(main, this.computeFit(content));
-    const getFit = () => main.fitTransform || d3.zoomIdentity;
+    this.lastRootBounds = this.getRootBounds();
+    let baseline = main.fitTransform;
+    let target = computeTarget();
+    const getFit = () => {
+      if (baseline !== main.fitTransform) {
+        baseline = main.fitTransform;
+        target = computeTarget();
+      }
+      return target || d3.zoomIdentity;
+    };
     const ended = this.animateView(duration, (transition) => {
       transition.call(main.zoom.transform, getFit);
       const createStep = transition.tween('zoom');
@@ -177,6 +199,15 @@ export class ZoomManager {
     });
     this.animation.toWholeGraph = true;
     return ended;
+  }
+
+  /** Animates the main view to the outermost node, and follows it like animateToFit(). */
+  animateToRoot(duration) {
+    return this.animateToFit(duration, () =>
+      this.lastRootBounds
+        ? this.computeFit(this.lastRootBounds).fitTransform
+        : this.dashboard.main.fitTransform,
+    );
   }
 
   /**
@@ -270,7 +301,7 @@ export class ZoomManager {
     const oldTransform = { ...(this.dashboard.main.transform || { k: 1, x: 0, y: 0 }) };
     // The new graph is drawn now, also when this is the end of the loading.
     const drawn = this.dashboard.getContentBBox();
-    const { fitTransform, bounds } = this.recomputeBaselineFit(drawn);
+    const { fitTransform, bounds } = this.recomputeBaselineFit(drawn, this.dashboard.getRootBBox());
 
     // An animation to the whole graph follows the new baseline by itself.
     if (!isInitial && this.animation?.toWholeGraph) return;
