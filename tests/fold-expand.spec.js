@@ -33,7 +33,8 @@ async function gotoDemo(page, path, options) {
 
 /** Pauses a movie page, which starts playing as soon as it has loaded. */
 async function pauseMovie(page) {
-  await expect(page.locator('#btn-play')).toHaveClass(/fe-active/, { timeout: 15000 });
+  // The status shows a step once the script runs, and only then do the buttons work.
+  await expect(page.locator('#fe-status')).toHaveText(/^step \d+ \/ \d+/, { timeout: 15000 });
   await page.click('#btn-pause');
   await expect(page.locator('#btn-pause')).toHaveClass(/fe-active/);
 }
