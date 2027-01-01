@@ -3,7 +3,7 @@
   "version": "1.6.1",
   "description": "Visualize data flow processes",
   "homepage": "https://schalken.net",
-  "main": "index.js",
+  "main": "js/index.js",
   "type": "module",
   "keywords": [
     "d3",
@@ -17,6 +17,7 @@
   ],
   "scripts": {
     "build": "webpack --mode production",
+    "prepack": "npm run build",
     "build:analyze": "webpack --mode production --env analyze",
     "start": "webpack serve --open --mode development",
     "test:unit": "vitest run",
@@ -32,6 +33,8 @@
   },
   "files": [
     "dist/",
+    "js/",
+    "!js/demo*.js",
     "flowdash.css",
     "themes/"
   ],

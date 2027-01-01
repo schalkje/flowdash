@@ -17,6 +17,19 @@ This is the main product of the project: a modular, production-ready dashboard b
 - See the `data/` folder for example datasets.
 - Refer to the JS files in `js/` for extending or customizing the dashboard.
 
+### As a package
+
+The package is not published to the npm registry; [make and install it with `npm pack`](https://github.com/schalkje/flowdash/blob/main/dashboard/documentation/packaging.md#the-npm-package). It needs [D3](https://d3js.org) 7 as a global:
+
+```js
+import * as d3 from 'd3';
+import { Dashboard } from 'flowdash';
+
+globalThis.d3 = d3;
+const dashboard = new Dashboard(data);
+await dashboard.initialize('#graph');
+```
+
 ## Implementation Documentation
 
 For detailed information about the dashboard's architecture and implementation, see:

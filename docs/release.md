@@ -146,7 +146,7 @@ When publishing becomes a goal, the workflow needs a small extension:
      working-directory: dashboard
      run: npm publish --provenance --access public
    ```
-3. The `"files"` allowlist in `dashboard/package.json` is already configured (`dist/`, `flowdash.css`, `themes/`).
+3. The `"files"` allowlist in `dashboard/package.json` is already configured (`dist/`, `js/` without the demo helpers, `flowdash.css`, `themes/`), and the entry point is `js/index.js`. See [the npm package](../dashboard/documentation/packaging.md#the-npm-package).
 4. Update [`/dashboard/readme.md`](../dashboard/readme.md) with `npm install flowdash` instructions.
 
 Tracked as a follow-up in [`improvement-plan.md`](./improvement-plan.md) "Out of scope".
