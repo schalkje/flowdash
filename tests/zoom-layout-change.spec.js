@@ -9,6 +9,13 @@ const view = (page) =>
     return { k, x, y };
   });
 
+/** Waits for the end of an animation too: on a slow machine the view can pause during one. */
+async function still(page) {
+  await settled(page);
+  await page.waitForFunction(() => !window.dashboard.zoomManager.animation);
+  await settled(page);
+}
+
 /** Zooms far in, away from the graph, without an animation. */
 const zoomIn = (page) =>
   page.evaluate(() => {
@@ -27,7 +34,7 @@ async function load(page, input = baselineData()) {
       await frame();
     }
   });
-  await settled(page);
+  await still(page);
 }
 
 const background = () =>
@@ -39,7 +46,7 @@ const pan = () => {
 };
 
 async function expectSameView(page, expected) {
-  await settled(page);
+  await still(page);
   const now = await view(page);
   expect(now.k).toBeCloseTo(expected.k, 3);
   expect(now.x).toBeCloseTo(expected.x, 0);
@@ -54,7 +61,7 @@ for (const [name, start] of Object.entries({ background, node, zoomButton, pan }
       await load(page);
       await zoomIn(page);
       await page.evaluate(start);
-      await settled(page);
+      await still(page);
       const expected = await view(page);
 
       await page.evaluate(() => window.dashboard.deselectAll());
@@ -74,7 +81,7 @@ test('a double-click right after setData() brings the whole graph into view', as
   await load(page);
   await zoomIn(page);
   await page.evaluate(background);
-  await settled(page);
+  await still(page);
   const expected = await view(page);
 
   await zoomIn(page);
@@ -89,7 +96,7 @@ test('a refresh with equal data does not stop a zoom that is under way', async (
   await load(page);
   await zoomIn(page);
   await page.evaluate(background);
-  await settled(page);
+  await still(page);
   const expected = await view(page);
 
   await zoomIn(page);
@@ -132,7 +139,7 @@ const lane = (count, settings) => ({
 });
 
 async function expectWholeGraph(page) {
-  await settled(page);
+  await still(page);
   const fit = await page.evaluate(() => {
     const { k, x, y } = window.dashboard.zoomManager.recomputeBaselineFit().fitTransform;
     return { k, x, y };
@@ -168,6 +175,77 @@ test('a small change during the first zoom after loading brings the whole graph 
   await expectWholeGraph(page);
 });
 
+const reset = () => window.dashboard.zoomReset();
+const minimapOn = { minimap: { enabled: true, mode: 'always' } };
+
+for (const [name, start] of Object.entries({ background, reset })) {
+  for (const settings of [undefined, minimapOn]) {
+    for (const from of ['the whole graph', 'close by']) {
+      const title = `${name} from ${from}${settings ? ', with a minimap' : ''}`;
+      test(`a zoom to the whole graph follows a small change: ${title}`, async ({ page }) => {
+        await load(page, lane(10, settings));
+        if (from === 'close by') await zoomIn(page);
+        // Slow, so that the change comes before the end
+        await page.evaluate(() => {
+          const { zoomManager } = window.dashboard;
+          const animate = zoomManager.animateView.bind(zoomManager);
+          zoomManager.animateView = (duration, ...rest) => {
+            zoomManager.animateView = animate;
+            return animate(duration * 5, ...rest);
+          };
+        });
+        await page.evaluate(
+          `(async () => {
+            (${start})();
+            await new Promise((resolve) => setTimeout(resolve, 150));
+            await window.dashboard.setData(${JSON.stringify(lane(12, settings))});
+          })()`,
+        );
+        await expectWholeGraph(page);
+      });
+    }
+  }
+}
+
+test('Zoom Reset does not jump when there is a minimap', async ({ page }) => {
+  await load(page, lane(10, minimapOn));
+  await zoomIn(page);
+  const levels = await page.evaluate(async () => {
+    const { main } = window.dashboard;
+    const result = [];
+    window.dashboard.zoomReset();
+    for (const end = performance.now() + 1000; performance.now() < end; ) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      result.push(main.transform.k);
+    }
+    return result;
+  });
+  const fit = await page.evaluate(() => window.dashboard.main.fitK);
+  // d3 zooms out a little on its way, to travel; the jump went to 1, far below.
+  expect(Math.min(...levels)).toBeGreaterThan(fit * 0.9);
+  expect(levels.at(-1)).toBeCloseTo(fit, 3);
+});
+
+for (const refreshed of [false, true]) {
+  test(`a wheel on the minimap goes on from the view${refreshed ? ', also after a refresh' : ''}`, async ({
+    page,
+  }) => {
+    await load(page, lane(10, minimapOn));
+    await zoomIn(page);
+    if (refreshed) await page.evaluate((d) => window.dashboard.setData(d), lane(10, minimapOn));
+    await still(page);
+    // Not with the mouse: for some seconds after a refresh, the loading message covers the graph.
+    await page.evaluate(() => {
+      const svg = window.dashboard.minimap.svg.node();
+      const { x, y, width, height } = svg.getBoundingClientRect();
+      const at = { clientX: x + width / 2, clientY: y + height / 2 };
+      svg.dispatchEvent(new WheelEvent('wheel', { deltaY: 20, bubbles: true, ...at }));
+    });
+    await expect.poll(async () => (await view(page)).k).toBeLessThan(4.99);
+    expect((await view(page)).k).toBeGreaterThan(4);
+  });
+}
+
 for (const [name, start] of Object.entries({ zoomButton, pan })) {
   test(`data of another size just before an animation brings the whole graph into view: ${name}`, async ({
     page,
@@ -192,7 +270,7 @@ test('an animation that starts while equal data loads goes on', async ({ page })
     window.dashboard.zoomManager.zoomOut();
     await loading;
   }, baselineData());
-  await settled(page);
+  await still(page);
   expect((await view(page)).k).toBeCloseTo(4, 3);
 });
 
@@ -202,7 +280,7 @@ test('without an animation, a layout change keeps the zoom level and centres the
   await load(page);
   // Also after an animation that ended and one that was stopped
   await page.evaluate(background);
-  await settled(page);
+  await still(page);
   await page.evaluate(background);
   await zoomIn(page);
   const { x, y } = await page.evaluate(() => {

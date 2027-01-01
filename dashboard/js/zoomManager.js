@@ -5,6 +5,10 @@ const sizeDiffers = (before, after, share) =>
   Math.abs(after.width - before.width) > before.width * share ||
   Math.abs(after.height - before.height) > before.height * share;
 
+/** Whether two transforms show the same, apart from rounding. */
+const isSameView = (a, b) =>
+  Math.abs(a.k - b.k) < 0.001 * b.k && Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1;
+
 /** Per element, what d3 set on the window at its last drag, to see the button released. */
 const dragHandlers = new WeakMap();
 
@@ -43,8 +47,9 @@ export class ZoomManager {
     this.lastFitK = 1;
     this._syncing = false;
     /**
-     * The animation of the main view that is under way, with the content bounds that the
-     * last layout change before it was handled with.
+     * The animation of the main view that is under way: when it ends, the transform it goes
+     * to, if that is known, and the content bounds that the last layout change before it was
+     * handled with.
      */
     this.animation = null;
   }
@@ -110,7 +115,11 @@ export class ZoomManager {
     // Returns a Promise that resolves on transition end (animated) or in a
     // microtask (synchronous), so callers like Dashboard.panToBounds can
     // await viewport changes.
-    if (animate) return this.animateView(duration, this.dashboard.main.zoom.transform, transform);
+    if (animate) {
+      const ended = this.animateView(duration, this.dashboard.main.zoom.transform, transform);
+      this.animation.target = transform;
+      return ended;
+    }
     this.dashboard.main.svg.call(this.dashboard.main.zoom.transform, transform);
     return Promise.resolve();
   }
@@ -122,7 +131,7 @@ export class ZoomManager {
   animateView(duration, method, ...args) {
     return new Promise((resolve) => {
       const transition = this.dashboard.main.svg.transition().duration(duration);
-      const animation = { bounds: this.lastContentBounds };
+      const animation = { bounds: this.lastContentBounds, endsAt: performance.now() + duration };
       this.animation = animation;
       const done = () => {
         if (this.animation === animation) this.animation = null;
@@ -189,6 +198,7 @@ export class ZoomManager {
     this.dashboard.main.transform.x = event.transform.x;
     this.dashboard.main.transform.y = event.transform.y;
     this.dashboard.main.container.attr('transform', event.transform);
+    this.dashboard.minimap?.syncZoom(event.transform);
     if (this.dashboard.minimap?.active) {
       this.dashboard.minimap.scheduleUpdate(event.transform);
     }
@@ -214,7 +224,18 @@ export class ZoomManager {
     const initialPhase = (this.dashboard?._displayChangeCount || 0) < 3;
     const oldBounds = this.lastContentBounds || this.dashboard.getContentBBox();
     const oldTransform = { ...(this.dashboard.main.transform || { k: 1, x: 0, y: 0 }) };
-    const { fitK, fitTransform, bounds } = this.recomputeBaselineFit();
+    const oldFit = this.dashboard.main.fitTransform;
+    const { fitTransform, bounds } = this.recomputeBaselineFit();
+
+    // An animation to the whole graph follows it, and still ends in time.
+    const { target: animationTarget, endsAt } = this.animation || {};
+    if (!isInitial && oldFit && animationTarget && isSameView(animationTarget, oldFit)) {
+      if (!isSameView(oldFit, fitTransform)) {
+        const duration = Math.max(0, endsAt - performance.now());
+        this.applyTransform(fitTransform, { animate: true, duration });
+      }
+      return;
+    }
 
     // Detect significant content size changes (e.g., collapse/expand)
     // During an animation, since the last layout change before it: small changes can add up.
@@ -259,16 +280,6 @@ export class ZoomManager {
     const target = this.dashboard.main.fitTransform || d3.zoomIdentity;
     this.applyTransform(target, { animate: true, duration: 750 });
     this.dashboard.main.scale = 1;
-    if (
-      this.dashboard.minimap?.active &&
-      this.dashboard.minimap?.zoom &&
-      this.dashboard.minimap?.svg
-    ) {
-      this.dashboard.minimap.svg
-        .transition()
-        .duration(750)
-        .call(this.dashboard.minimap.zoom.transform, target);
-    }
   }
 
   zoomIn() {
