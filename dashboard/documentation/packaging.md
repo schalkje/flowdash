@@ -42,6 +42,32 @@ Open `dashboard/flowdash-bundle.html` over the static server (`python -m http.se
 
 > `dashboard/dist/` is gitignored — local builds stay local. Released artefacts live on the GitHub Release page (see below).
 
+## The npm package
+
+`npm pack` in `dashboard/` makes the package, and builds the bundle first. The package is not published to the npm registry, but the file can be installed in a project:
+
+```bash
+cd dashboard
+npm pack                                   # → flowdash-<version>.tgz
+cd ../../my-project
+npm install ../flowdash/dashboard/flowdash-<version>.tgz d3
+```
+
+It has the source modules (`js/`, without the helpers of the demo pages), the bundle (`dist/`), `flowdash.css` and `themes/`. The entry point is `js/index.js`: the bundle only sets globals, so it has no named exports.
+
+**D3 must be a global.** The library uses `d3` when a dashboard is made, and does not import it. Set it before that:
+
+```js
+import * as d3 from 'd3';
+import { createAndInitDashboard } from 'flowdash';
+import 'flowdash/flowdash.css'; // with a bundler; otherwise a <link> to this file
+
+globalThis.d3 = d3;
+await createAndInitDashboard(data, '#graph');
+```
+
+A page that loads D3 with a script tag has the global already. `tests/package.spec.js` packs, installs and uses the package.
+
 ## Build + distribute (bundle + CSS to a dist tree)
 
 `scripts/distribute.ps1` is the one-shot release script: it runs `npm install` (only if `node_modules` is missing), runs `npm run build`, then copies `flowdash.css` and every theme `.css` into a dist tree.
