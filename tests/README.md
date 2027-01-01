@@ -44,7 +44,7 @@ npm run test:adapter | test:foundation | test:lane | test:columns
 
 - **Locate nodes and edges with `canvas(page)` or `nodeById(page, id)`** from [`helpers/canvas.js`](./helpers/canvas.js), never page-wide. The minimap draws a copy of every node, so `page.locator('g.lane')` finds each lane twice.
 - **Compare positions with `boxOf(node)`.** The `x` and `y` attributes of a shape are relative to the node itself, so they are the same for every node of one size.
-- **Wait with `openDemo()`, `gotoAndReady()` and `settled(page)`** instead of a fixed time.
+- **Wait with `openDemo()`, `gotoAndReady()` and `settled(page)`** instead of a fixed time. `openDemo()` returns when the first zoom is done and nothing moves any more.
 - A collapsed container has no children in the DOM. Expect a count of 0, not hidden children.
 - For your own data, use `loadDashboard(page, data)` from [`helpers/api-hooks.js`](./helpers/api-hooks.js).
 - A test that fails through a fault in the product gets `test.fixme` with the link of its issue. Do not loosen the test.

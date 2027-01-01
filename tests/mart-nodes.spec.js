@@ -1,20 +1,20 @@
 import { test, expect } from '@playwright/test';
-
-async function gotoAndReady(page, path) {
-  await page.goto(path);
-  await page.waitForSelector('svg', { timeout: 10000 });
-  await page.waitForTimeout(300);
-}
+import { openDemo } from './helpers/canvas.js';
 
 async function extractRoles(page) {
   return await page.evaluate(() => {
     const el = document.querySelector('g.mart');
     if (!el) return null;
     const map = {};
-    el.querySelectorAll('g.node').forEach(n => {
+    el.querySelectorAll('g.node').forEach((n) => {
       const inst = n.__node;
       if (inst?.data?.role) {
-        map[inst.data.role] = { x: inst.x, y: inst.y, width: inst.data.width, height: inst.data.height };
+        map[inst.data.role] = {
+          x: inst.x,
+          y: inst.y,
+          width: inst.data.width,
+          height: inst.data.height,
+        };
       }
     });
     return map;
@@ -23,15 +23,31 @@ async function extractRoles(page) {
 
 test.describe('Mart Nodes - Orientation Modes', () => {
   const scenarios = [
-    { name: 'Horizontal', path: '/08_martNodes/01_simple-tests/03_orientations/horizontal.html', orientation: 'horizontal' },
-    { name: 'Vertical', path: '/08_martNodes/01_simple-tests/03_orientations/vertical.html', orientation: 'vertical' },
-    { name: 'Rotate 90', path: '/08_martNodes/01_simple-tests/03_orientations/rotate90.html', orientation: 'rotate90' },
-    { name: 'Rotate 270', path: '/08_martNodes/01_simple-tests/03_orientations/rotate270.html', orientation: 'rotate270' },
+    {
+      name: 'Horizontal',
+      path: '/08_martNodes/01_simple-tests/03_orientations/horizontal.html',
+      orientation: 'horizontal',
+    },
+    {
+      name: 'Vertical',
+      path: '/08_martNodes/01_simple-tests/03_orientations/vertical.html',
+      orientation: 'vertical',
+    },
+    {
+      name: 'Rotate 90',
+      path: '/08_martNodes/01_simple-tests/03_orientations/rotate90.html',
+      orientation: 'rotate90',
+    },
+    {
+      name: 'Rotate 270',
+      path: '/08_martNodes/01_simple-tests/03_orientations/rotate270.html',
+      orientation: 'rotate270',
+    },
   ];
 
   for (const s of scenarios) {
     test(`layout: ${s.name}`, async ({ page }) => {
-      await gotoAndReady(page, s.path);
+      await openDemo(page, s.path);
       const roles = await extractRoles(page);
       expect(roles).toBeTruthy();
       expect(roles.load).toBeTruthy();
@@ -50,5 +66,3 @@ test.describe('Mart Nodes - Orientation Modes', () => {
     });
   }
 });
-
-

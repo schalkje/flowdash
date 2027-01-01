@@ -43,6 +43,7 @@
 
       let flowdash = new flowDashboard.Dashboard(demoData);
       flowdash.initialize('#graph');
+      window.flowdash = flowdash;
       window.demoData = demoData;
 
       window.runTests = function () {

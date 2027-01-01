@@ -1,15 +1,9 @@
 import { test, expect } from '@playwright/test';
-import { canvas } from './helpers/canvas.js';
-
-async function gotoAndReady(page, path) {
-  await page.goto(path);
-  await page.waitForSelector('svg', { timeout: 10000 });
-  await page.waitForTimeout(300);
-}
+import { canvas, openDemo } from './helpers/canvas.js';
 
 test.describe('Mart - All Orientations in a Lane', () => {
   test('renders five mart nodes stacked in a lane', async ({ page }) => {
-    await gotoAndReady(
+    await openDemo(
       page,
       '/08_martNodes/02_extended-tests/01_all-orientations-lane/all-orientations-lane.html',
     );
