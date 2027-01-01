@@ -1,6 +1,14 @@
 // The package as a user gets it: packed, installed in an empty project and imported by name (#26).
 import { execFileSync, execSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +22,8 @@ let project;
 let files;
 
 test.beforeAll(() => {
-  folder = mkdtempSync(join(tmpdir(), 'flowdash-package-'));
+  // The real path: on macOS the temporary folder is a link, and import.meta.resolve() follows it
+  folder = realpathSync(mkdtempSync(join(tmpdir(), 'flowdash-package-')));
   project = join(folder, 'project');
   mkdirSync(project);
   writeFileSync(join(project, 'package.json'), '{ "private": true }');
@@ -68,7 +77,7 @@ test('the installed package can be imported by name and draws a dashboard', asyn
 
   const names = await page.evaluate(async (data) => {
     const flowdash = await import('flowdash');
-    await flowdash.createAndInitDashboard(data, '#graph');
+    await new flowdash.Dashboard(data).initialize('#graph');
     return { named: Object.keys(flowdash), default: Object.keys(flowdash.default) };
   }, baselineData());
 

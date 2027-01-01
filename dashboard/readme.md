@@ -23,10 +23,11 @@ The package is not published to the npm registry; [make and install it with `npm
 
 ```js
 import * as d3 from 'd3';
-import { createAndInitDashboard } from 'flowdash';
+import { Dashboard } from 'flowdash';
 
 globalThis.d3 = d3;
-await createAndInitDashboard(data, '#graph');
+const dashboard = new Dashboard(data);
+await dashboard.initialize('#graph');
 ```
 
 ## Implementation Documentation

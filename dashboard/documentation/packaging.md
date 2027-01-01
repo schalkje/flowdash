@@ -59,11 +59,12 @@ It has the source modules (`js/`, without the helpers of the demo pages), the bu
 
 ```js
 import * as d3 from 'd3';
-import { createAndInitDashboard } from 'flowdash';
+import { Dashboard } from 'flowdash';
 import 'flowdash/flowdash.css'; // with a bundler; otherwise a <link> to this file
 
 globalThis.d3 = d3;
-await createAndInitDashboard(data, '#graph');
+const dashboard = new Dashboard(data);
+await dashboard.initialize('#graph');
 ```
 
 A page that loads D3 with a script tag has the global already. `tests/package.spec.js` packs, installs and uses the package.
