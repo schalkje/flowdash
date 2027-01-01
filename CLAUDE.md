@@ -121,6 +121,7 @@ Read the relevant doc before changing a subsystem; many constraints (e.g. pre-re
 
 - Tests live in `tests/*.spec.js` and load demo HTML via `baseURL: http://localhost:8000` — paths are repo-relative (e.g. `/06_adapterNodes/01_single/01_single.html`, `/dashboard/flowdash-bundle.html`).
 - Test data is read from `dashboard/data/*.json`; `tests/test-data-generator.js` builds synthetic fixtures.
+- Before the first review, try a change to layout, zoom or measuring on several data sets of `dashboard/data/`. Add a test with each data set that behaves differently.
 - Failure artifacts: screenshots `only-on-failure`, video `retain-on-failure`, trace `on-first-retry`. HTML reporter output goes under `playwright-report/`.
 - Tests run `fullyParallel`; on CI, `forbidOnly` is enforced and retries=2.
 
