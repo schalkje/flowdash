@@ -269,13 +269,13 @@ test.describe('destroy()', () => {
   }
 
   for (const [what, selector, wheel] of [
-    ['view', '#graph', false],
-    ['view', '#graph', true],
-    ['minimap', '#graph-host .minimap-svg', false],
+    ['view', '#graph', ''],
+    ['view', '#graph', ' with a turn of the wheel'],
+    ['view', '#graph', ' just after a turn of the wheel'],
+    ['minimap', '#graph-host .minimap-svg', ''],
+    ['minimap', '#graph-host .minimap-svg', ' just after a turn of the wheel'],
   ]) {
-    test(`ends a drag of the ${what}${wheel ? ' with a turn of the wheel' : ''}`, async ({
-      page,
-    }) => {
+    test(`ends a drag of the ${what}${wheel}`, async ({ page }) => {
       const errors = collectErrors(page);
       const input = data();
       input.settings.minimap.pinned = true;
@@ -297,11 +297,26 @@ test.describe('destroy()', () => {
           ? [box.x + 20, box.y + box.height / 2]
           : [box.x + box.width / 2, box.y + box.height / 2];
       await page.mouse.move(x, y);
-      await page.mouse.down();
+      if (wheel.includes('after')) {
+        // In one go, as d3 waits 150 ms for the next turn
+        await page.evaluate(
+          ([target, clientX, clientY]) => {
+            const at = { clientX, clientY, bubbles: true, cancelable: true, view: window };
+            const element = document.elementFromPoint(clientX, clientY);
+            if (!element.closest(target)) throw new Error(`Not in ${target}`);
+            element.dispatchEvent(new WheelEvent('wheel', { ...at, deltaY: -20 }));
+            element.dispatchEvent(new MouseEvent('mousedown', at));
+          },
+          [selector, x, y],
+        );
+        await page.waitForTimeout(200); // d3 has stopped waiting by then
+      } else {
+        await page.mouse.down();
+      }
       await page.mouse.move(x + 15, y + 10, { steps: 3 });
       await expect.poll(position).not.toEqual(before);
       // d3 adds a turn of the wheel to the drag that is under way.
-      if (wheel) {
+      if (wheel.includes('with')) {
         await page
           .locator(selector)
           .dispatchEvent('wheel', { deltaY: -20, clientX: x, clientY: y });
@@ -486,6 +501,130 @@ test.describe('destroy()', () => {
     await expect(button).toHaveText('Full');
     await button.dispatchEvent('click');
     await expect(page.locator('#own')).not.toHaveClass(/flowdash-fullscreen/);
+  });
+
+  const addPageButton = (page, handler) =>
+    page.evaluate((hasHandler) => {
+      window.clicks = 0;
+      const overlay = document.createElement('div');
+      overlay.className = 'fullscreen-overlay';
+      overlay.innerHTML = '<button class="fullscreen-toggle"><i class="icon"></i> Full</button>';
+      const host = document.getElementById('graph-host');
+      host.appendChild(overlay);
+      window.pageIcon = overlay.querySelector('.icon');
+      if (hasHandler) {
+        overlay.firstChild.onclick = () => {
+          window.clicks += 1;
+        };
+      }
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.id = 'beside';
+      svg.setAttribute('width', '400');
+      svg.setAttribute('height', '300');
+      host.appendChild(svg);
+    }, handler);
+  const start = (page, name, selector) =>
+    page.evaluate(
+      async ([key, target, input]) => {
+        window[key] = new window.flowDashboard.Dashboard(input);
+        await window[key].initialize(target);
+      },
+      [name, selector, data()],
+    );
+
+  for (const order of [
+    ['first', 'second'],
+    ['second', 'first'],
+  ]) {
+    test(`gives the page's button back after two dashboards, the ${order[0]} one first`, async ({
+      page,
+    }) => {
+      await page.goto(FIXTURE_URL);
+      await page.waitForFunction(() => typeof window.buildDashboard === 'function');
+      await addPageButton(page, true);
+      await start(page, 'first', '#graph');
+      await start(page, 'second', '#beside');
+      const button = page.locator('.fullscreen-toggle');
+      await expect(button).toHaveText('⤢');
+      for (const name of order) await page.evaluate((key) => window[key].destroy(), name);
+
+      expect(await button.innerHTML()).toBe('<i class="icon"></i> Full');
+      expect(await page.evaluate(() => window.pageIcon.isConnected)).toBe(true);
+      await button.dispatchEvent('click');
+      expect(await page.evaluate(() => window.clicks)).toBe(1);
+      await expect(page.locator('.flowdash-fullscreen')).toHaveCount(0);
+    });
+  }
+
+  test('works for two dashboards in the same SVG, the newest first', async ({ page }) => {
+    await page.goto(FIXTURE_URL);
+    await page.waitForFunction(() => typeof window.buildDashboard === 'function');
+    await start(page, 'first', '#graph');
+    await start(page, 'second', '#graph');
+    await page.evaluate(() => {
+      window.second.destroy();
+      window.first.destroy();
+    });
+    expect(await leftovers(page)).toEqual(NOTHING);
+  });
+
+  test('leaves a drag of another dashboard alone', async ({ page }) => {
+    await page.goto(FIXTURE_URL);
+    await page.waitForFunction(() => typeof window.buildDashboard === 'function');
+    await addPageButton(page, false);
+    await start(page, 'first', '#graph');
+    await start(page, 'second', '#beside');
+    await expect(page.locator('.flowdash-loading-container:visible')).toHaveCount(0);
+    const moved = await page.evaluate(async () => {
+      const send = (target, type, x, more = {}) => {
+        const at = { clientX: x, clientY: 100, bubbles: true, cancelable: true, view: window };
+        const Event = type === 'wheel' ? WheelEvent : MouseEvent;
+        target.dispatchEvent(new Event(type, { ...at, ...more }));
+      };
+      const [one, two] = [window.first, window.second].map(({ main }) => main.svg.node());
+      // A drag that ends, for d3, with a turn of the wheel after it
+      send(one, 'mousedown', 100);
+      send(window, 'mousemove', 120);
+      send(one, 'wheel', 120, { deltaY: -20 });
+      send(window, 'mouseup', 120);
+      send(one, 'wheel', 120, { deltaY: -20 });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+
+      send(two, 'mousedown', 100);
+      send(window, 'mousemove', 120);
+      window.first.destroy();
+      const { x } = window.second.main.transform;
+      send(window, 'mousemove', 150);
+      send(window, 'mouseup', 150);
+      return window.second.main.transform.x - x;
+    });
+    expect(moved).toBeGreaterThan(0);
+  });
+
+  test('leaves a handler that the page set since on its button', async ({ page }) => {
+    await page.goto(FIXTURE_URL);
+    await page.waitForFunction(() => typeof window.buildDashboard === 'function');
+    await addPageButton(page, false);
+    await start(page, 'first', '#graph');
+    await page.evaluate(() => {
+      document.querySelector('.fullscreen-toggle').onclick = () => {
+        window.clicks += 1;
+      };
+      window.first.destroy();
+    });
+    const button = page.locator('.fullscreen-toggle');
+    expect(await button.innerHTML()).toBe('<i class="icon"></i> Full');
+    await button.dispatchEvent('click');
+    expect(await page.evaluate(() => window.clicks)).toBe(1);
+  });
+
+  test("removes flowdash's own button, also with a handler of the page", async ({ page }) => {
+    await loadDashboard(page, data());
+    await page.evaluate(() => {
+      document.querySelector('#graph-host .fullscreen-toggle').onclick = () => {};
+      window.dashboard.destroy();
+    });
+    expect(await leftovers(page)).toEqual(NOTHING);
   });
 
   test('gives shared buttons back to an older dashboard', async ({ page }) => {

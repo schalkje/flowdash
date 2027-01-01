@@ -1,5 +1,6 @@
 import { getBoundingBoxRelativeToParent } from './utils.js';
-import { endZoomGesture } from './zoomManager.js';
+import { startSettings } from './minimapSettings.js';
+import { endZoomGesture, trackDrags } from './zoomManager.js';
 
 let nextInstanceId = 1;
 
@@ -185,8 +186,8 @@ export class Minimap {
    */
   safeInitialize() {
     if (this.isProperlyInitialized()) {
-      // setData replaces the graph while reusing the existing minimap.
-      this.update();
+      // setData replaces the graph and the settings while reusing the existing minimap.
+      this.applySettings();
       return;
     }
 
@@ -198,6 +199,66 @@ export class Minimap {
     }
 
     this.initializeEmbedded();
+  }
+
+  /**
+   * Sets the state that a mode starts with, in the settings.
+   * @returns {boolean} false for a mode without a minimap
+   */
+  startMode() {
+    const mm = this.dashboard.data.settings.minimap;
+    const isSmallScreen = typeof window !== 'undefined' && (window.innerWidth || 0) < 600;
+    mm.mode = mm.mode || (isSmallScreen ? 'disabled' : 'hover');
+    const { mode, enabled, pinned, collapsed } = startSettings(mm);
+    Object.assign(mm, { mode, enabled, pinned, collapsed });
+    this.shownMode = mode;
+    // What the user is doing belongs to the mode before.
+    clearTimeout(this.state.showTimer);
+    clearTimeout(this.state.hideTimer);
+    Object.assign(this.state, { isHover: false, interacting: false });
+    if (mode === 'disabled') return false;
+
+    // Persistent collapsed state
+    if (mode !== 'always' && mm.persistence?.persistCollapsedState) {
+      try {
+        const persisted = window.localStorage.getItem(mm.persistence.storageKey);
+        if (persisted !== null) mm.collapsed = persisted === 'true';
+      } catch {}
+    }
+    return true;
+  }
+
+  /** Makes the drawn minimap show its settings. */
+  applySettings() {
+    const mm = this.dashboard.data.settings.minimap;
+    this.resize();
+    this.updateSizeLabel();
+    this.showScale(mm.scaleIndicator?.visible !== false);
+    this.updateScaleIndicator();
+    // setDashboardProperty() hides a minimap by collapsing it in the mode 'disabled'.
+    this.setCollapsed(mm.collapsed === true || mm.mode === 'disabled');
+    this.updateVisibilityByZoom();
+    this.updatePinVisualState();
+  }
+
+  updateSizeLabel() {
+    const token = this.dashboard.data.settings.minimap.size;
+    const label =
+      typeof token === 'object' ? token?.label || 'M' : String(token || 'm').toUpperCase();
+    this.sizeLabel.text(label);
+  }
+
+  /** Scale indicator in the footer */
+  showScale(visible) {
+    if (!visible) {
+      this.scaleText?.remove();
+      this.scaleText = null;
+    } else if (!this.scaleText) {
+      this.scaleText = this.footer
+        .append('text')
+        .attr('class', 'minimap-scale')
+        .attr('text-anchor', 'end');
+    }
   }
 
   initializeEmbedded() {
@@ -215,36 +276,9 @@ export class Minimap {
       return;
     }
 
-    // Determine mode defaults by environment
-    const isSmallScreen = typeof window !== 'undefined' && (window.innerWidth || 0) < 600;
-    let mode = this.dashboard.data.settings.minimap.mode || (isSmallScreen ? 'disabled' : 'hover');
-    if (mode === 'hidden') mode = 'disabled';
-    this.dashboard.data.settings.minimap.mode = mode;
-
-    // Disabled mode: do not create the cockpit at all
-    if (mode === 'disabled') {
-      this.dashboard.data.settings.minimap.enabled = false;
+    if (!this.startMode()) {
       this._isInitialized = true; // Mark as initialized even when disabled
       return;
-    }
-
-    // Persistent collapsed state
-    if (mm.persistence && mm.persistence.persistCollapsedState && typeof window !== 'undefined') {
-      try {
-        const persisted = window.localStorage.getItem(mm.persistence.storageKey);
-        if (persisted !== null) {
-          this.dashboard.data.settings.minimap.collapsed = persisted === 'true';
-        }
-      } catch {}
-    }
-    // In 'always' mode, force cockpit to be visible/enabled and pinned by default
-    if (mode === 'always') {
-      this.dashboard.data.settings.minimap.enabled = true;
-      this.dashboard.data.settings.minimap.collapsed = false;
-      this.dashboard.data.settings.minimap.pinned = true;
-    }
-    if (mode === 'hover' && typeof this.dashboard.data.settings.minimap.collapsed === 'undefined') {
-      this.dashboard.data.settings.minimap.collapsed = true; // show button by default
     }
 
     // Create overlay host inside the graph container so offsets ignore outer padding
@@ -380,13 +414,7 @@ export class Minimap {
       .attr('text-anchor', 'middle')
       .style('dominant-baseline', 'middle')
       .style('font-size', '10px');
-    const updateSizeLabel = () => {
-      const token = this.dashboard.data.settings.minimap.size;
-      const label =
-        typeof token === 'object' ? token.label || 'M' : String(token || 'm').toUpperCase();
-      this.sizeLabel.text(label);
-    };
-    updateSizeLabel();
+    this.updateSizeLabel();
     this.sizeButton.on('click', () => {
       const order = (this.dashboard.data.settings.minimap.sizeSwitcher &&
         this.dashboard.data.settings.minimap.sizeSwitcher.order) || ['s', 'm', 'l'];
@@ -400,7 +428,7 @@ export class Minimap {
       // Use unified sizing method for consistent behavior
       this.resize();
       this.position();
-      updateSizeLabel();
+      this.updateSizeLabel();
       // Notify via callback if provided
       if (typeof this.dashboard.data.settings.minimap.onSizeChange === 'function') {
         try {
@@ -438,8 +466,11 @@ export class Minimap {
     iconGroup.attr('transform', mm.pinned ? 'rotate(0,8,8)' : 'rotate(-20,8,8)');
     this.pinButton.append('title').text('Pin (toggle pinned / hover)');
     this.pinButton.on('click', () => {
-      mm.pinned = !mm.pinned;
-      this.dashboard.data.settings.minimap.mode = mm.pinned ? 'always' : 'hover';
+      // Not the settings from above: setData() replaces them and keeps this button.
+      const current = this.dashboard.data.settings.minimap;
+      current.pinned = !current.pinned;
+      current.mode = current.pinned ? 'always' : 'hover';
+      this.shownMode = current.mode;
       // Clear any pending timers and reset interaction state on mode change
       if (this.state.showTimer) {
         clearTimeout(this.state.showTimer);
@@ -467,13 +498,7 @@ export class Minimap {
     // Footer bar (controls + scale)
     this.footer = this.content.append('g').attr('class', 'minimap-footer');
     this.footerHeight = 20;
-    // Scale indicator in footer
-    if (mm.scaleIndicator?.visible !== false) {
-      this.scaleText = this.footer
-        .append('text')
-        .attr('class', 'minimap-scale')
-        .attr('text-anchor', 'end');
-    }
+    this.showScale(mm.scaleIndicator?.visible !== false);
 
     // Controls: zoom in/out/reset
     const makeButton = (group, className, onClick) => {
@@ -912,7 +937,7 @@ export class Minimap {
       .zoom()
       .scaleExtent([minK, maxK])
       .on('zoom', (event) => dashboard.zoomMinimap(event));
-    this.svg.call(zoom);
+    this.svg.call(trackDrags(zoom));
     this.zoom = zoom;
 
     const contentBBox = this.dashboard.getContentBBox();

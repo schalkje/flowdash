@@ -85,7 +85,7 @@ export const DEMO_DEFAULT_SETTINGS = {
 const MERGED_MARKER = '__flowdashSettingsMerged';
 
 /** A copy that shares no plain object or array with the value. */
-function copyOf(value) {
+export function copyOf(value) {
   if (Array.isArray(value)) return value.map(copyOf);
   if (value === null || typeof value !== 'object') return value;
   return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, copyOf(entry)]));

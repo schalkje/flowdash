@@ -1,17 +1,31 @@
 import { ConfigManager } from './configManager.js';
 
+/** Per element, what d3 set on the window at its last drag, to see the button released. */
+const dragHandlers = new WeakMap();
+
+const handlerOnWindow = () => d3.select(window).on('mouseup.zoom');
+
+/**
+ * Keeps track of the drags of a zoom behavior, for endZoomGesture(). d3's own record,
+ * `__zooming`, is gone when a drag starts while d3 still waits for the wheel to stop.
+ */
+export function trackDrags(zoom) {
+  return zoom.on('start.drags', function ({ sourceEvent }) {
+    if (sourceEvent?.type === 'mousedown') dragHandlers.set(this, handlerOnWindow());
+  });
+}
+
 /**
  * Ends a drag or wheel zoom that is under way on an element whose zoom behavior
  * is being removed. During a drag, d3 listens on the window until the button is
  * released, and `.on('.zoom', null)` on the element does not end that.
  */
 export function endZoomGesture(element) {
-  const gesture = element.__zooming;
-  if (!gesture) return;
+  clearTimeout(element.__zooming?.wheel);
   delete element.__zooming;
-  clearTimeout(gesture.wheel);
-  // Set for a drag, and for a wheel turn without one, where this changes nothing
-  if (gesture.mouse) {
+  // Another one on the window belongs to a drag of another element.
+  const handler = dragHandlers.get(element);
+  if (handler && handler === handlerOnWindow()) {
     d3.select(window).on('mousemove.zoom mouseup.zoom', null);
     d3.dragEnable(window);
   }
@@ -151,7 +165,7 @@ export class ZoomManager {
       .scaleExtent([minK, maxK])
       .wheelDelta((event) => -event.deltaY * (event.deltaMode ? 120 : 1) * 0.002)
       .on('zoom', (event) => this.onMainZoom(event));
-    return zoom;
+    return trackDrags(zoom);
   }
 
   onMainZoom(event) {

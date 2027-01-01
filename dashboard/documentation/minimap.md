@@ -111,6 +111,17 @@ Backward compatibility: If a legacy `minimapSelector` is provided, we may ignore
 - **Zoom on Minimap**: Wheel/gesture zoom on the minimap adjusts the main view’s zoom and center.
 - **Two‑way Sync**: Main view zoom/pan updates the minimap eye, and minimap interactions update the main view.
 
+## New data
+
+`setData()` keeps the minimap that is drawn. It compares `settings.minimap` of the new data with that of the data before it, both as a new dashboard would start with them:
+
+- A setting that differs gets its new value.
+- Every other setting stays as it is at that moment, whether the user or the page changed it. So sending the same settings again does not undo what the user did.
+- A new `mode` starts as on a new dashboard, with its own `enabled`, `pinned` and `collapsed`.
+- Data that turns the minimap off (`enabled: false`, `mode: "hidden"`, or `null` for `minimap`) removes it, and later data can turn it on again.
+
+`dashboard.initMinimap()` returns `true` when there is a minimap after the call, and `false` when the settings turn it off.
+
 ## UI Composition (Minimap Cockpit)
 
 The minimap cockpit is composed of three stacked sections:
