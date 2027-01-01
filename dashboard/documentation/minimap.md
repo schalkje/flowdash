@@ -109,7 +109,7 @@ Backward compatibility: If a legacy `minimapSelector` is provided, we may ignore
 - **Drag the Eye**: Dragging the viewport rectangle in the minimap pans the main view.
 - **Click/Drag to Center**: Clicking a location in the minimap recenters the main view.
 - **Zoom on Minimap**: Wheel/gesture zoom on the minimap adjusts the main view’s zoom level, starting from the one that the main view has. The center of the main view stays where it is.
-- **Two‑way Sync**: Main view zoom/pan updates the minimap eye, and minimap interactions update the main view.
+- **Two‑way Sync**: Main view zoom/pan updates the minimap eye, and minimap interactions update the main view. The eye follows a zoom or pan a moment later, and then shows the view as it is at that time. A drag of the eye moves the main view from where it is.
 
 ## New data
 

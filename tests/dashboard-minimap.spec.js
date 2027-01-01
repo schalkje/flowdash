@@ -192,12 +192,129 @@ test('the viewport box follows the pointer after setData changes the graph size'
   const before = await left();
   await page.mouse.move(x, y);
   await page.mouse.down();
-  // One step: the delayed viewport update can undo a step that lands while it is pending.
-  await page.mouse.move(x + 30, y);
+  await page.mouse.move(x + 30, y, { steps: 5 });
   await page.mouse.up();
   const moved = (await left()) - before;
   expect(moved).toBeGreaterThan(27);
   expect(moved).toBeLessThan(33);
+});
+
+/** Loads a dashboard, zoomed in, and gives the middle of its minimap in the page. */
+async function loadZoomedIn(page) {
+  const input = data();
+  input.settings.minimap.pinned = true;
+  await loadDashboard(page, input);
+  // The loading overlay covers the minimap until loading has finished.
+  await expect(page.locator('.flowdash-loading-container:visible')).toHaveCount(0);
+  await zoomTo(page, 2);
+  await expectBoxShowsView(page);
+  const map = await page.locator('#graph-host .zoom-cockpit .background').boundingBox();
+  return { x: map.x + map.width / 2, y: map.y + map.height / 2 };
+}
+
+const zoomTo = (page, k) =>
+  page.evaluate((k) => {
+    const { svg, zoom } = window.dashboard.main;
+    svg.call(zoom.transform, window.d3.zoomIdentity.scale(k));
+  }, k);
+
+/** The middle of the main view, in the coordinates of the graph, and the scale of the minimap. */
+const center = (page) =>
+  page.evaluate(() => {
+    const { k, x, y } = window.dashboard.main.transform;
+    return { x: -x / k, y: -y / k, scale: window.dashboard.minimap.scale };
+  });
+
+/** Checks that the main view moved as far as the pointer did in the minimap. */
+async function expectMoved(page, start, dx, dy) {
+  const now = await center(page);
+  expect((now.x - start.x) * start.scale).toBeCloseTo(dx, 1);
+  expect((now.y - start.y) * start.scale).toBeCloseTo(dy, 1);
+}
+
+/** Waits until the box in the minimap shows the same area as the main view. */
+const expectBoxShowsView = (page) =>
+  expect
+    .poll(() =>
+      page.evaluate(() => {
+        const { width, height, transform } = window.dashboard.main;
+        const { k, x, y } = transform;
+        const box = document.querySelector('#graph-host .zoom-cockpit .iris');
+        const expected = {
+          x: -(x + width / 2) / k,
+          y: -(y + height / 2) / k,
+          width: width / k,
+          height: height / k,
+        };
+        return Math.max(
+          ...Object.entries(expected).map(([name, value]) =>
+            Math.abs(Number(box.getAttribute(name)) - value),
+          ),
+        );
+      }),
+    )
+    .toBeLessThan(0.01);
+
+/** Holds back animation frames, as a slow machine does. */
+const holdFrames = (page) =>
+  page.evaluate(() => {
+    const request = window.requestAnimationFrame;
+    window.heldFrames = [];
+    window.requestAnimationFrame = (callback) => window.heldFrames.push(callback);
+    window.releaseFrames = () => {
+      window.requestAnimationFrame = request;
+      window.heldFrames.forEach((callback) => callback(performance.now()));
+    };
+  });
+const frameHeld = (page) => page.waitForFunction(() => window.heldFrames.length > 0);
+
+test('a drag step that lands while an update of the minimap waits is not lost', async ({
+  page,
+}) => {
+  const { x, y } = await loadZoomedIn(page);
+  const start = await center(page);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await holdFrames(page);
+  await page.mouse.move(x + 15, y + 5);
+  await frameHeld(page);
+  await page.mouse.move(x + 30, y + 10);
+  // Only the frame of the first step: that of the second one comes later
+  await page.evaluate(() => window.heldFrames.shift()(performance.now()));
+  await page.mouse.move(x + 45, y + 15);
+  await page.evaluate(() => window.releaseFrames());
+  await page.mouse.up();
+  await expectMoved(page, start, 45, 15);
+  await expectBoxShowsView(page);
+});
+
+test('a drag right after a zoom goes on from the main view', async ({ page }) => {
+  const { x, y } = await loadZoomedIn(page);
+  await page.mouse.move(x, y);
+  await holdFrames(page);
+  await zoomTo(page, 4);
+  await frameHeld(page);
+  const start = await center(page);
+  await page.mouse.down();
+  await page.mouse.move(x + 15, y + 5);
+  await page.evaluate(() => window.releaseFrames());
+  await page.mouse.up();
+  await expectMoved(page, start, 15, 5);
+  await expectBoxShowsView(page);
+});
+
+test('a drag of many steps moves the main view as far as the pointer', async ({ page }) => {
+  const { x, y } = await loadZoomedIn(page);
+  const start = await center(page);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  for (let i = 1; i <= 20; i++) {
+    await page.mouse.move(x + 2 * i, y + i);
+    await page.waitForTimeout(10);
+  }
+  await page.mouse.up();
+  await expectMoved(page, start, 40, 20);
+  await expectBoxShowsView(page);
 });
 
 test.describe('on a touch screen', () => {
