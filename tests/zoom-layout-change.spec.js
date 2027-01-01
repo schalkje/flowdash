@@ -331,6 +331,55 @@ for (const [name, start] of Object.entries({ background, reset })) {
   }
 }
 
+/** Loads the same data again, and calls a function at each pause in the loading, in the page. */
+const refreshAndAtEachPause = (page, input, atPause) =>
+  page.evaluate(
+    `(async () => {
+      const { dashboard } = window;
+      const pause = dashboard._yieldToMain;
+      const results = [];
+      dashboard._yieldToMain = async function (...args) {
+        if (dashboard._initialLoading) results.push(await (${atPause})(results.length));
+        return pause.apply(this, args);
+      };
+      await dashboard.setData(${JSON.stringify(input)});
+      dashboard._yieldToMain = pause;
+      return results;
+    })()`,
+  );
+
+for (const from of ['the whole graph', 'close by']) {
+  test(`Zoom Reset during loading ends with the whole graph: from ${from}`, async ({ page }) => {
+    await load(page, lane(10));
+    if (from === 'close by') await zoomIn(page);
+    const fit = await page.evaluate(() => window.dashboard.main.fitK);
+    const levels = await refreshAndAtEachPause(page, lane(10), async () => {
+      await window.dashboard.zoomManager.animateToFit(50);
+      return window.dashboard.main.transform.k;
+    });
+    expect(levels.length).toBeGreaterThan(2);
+    for (const level of levels) expect(level).toBeCloseTo(fit, 3);
+    await expectFitsNow(page);
+  });
+}
+
+for (const resize of ['leaving fullscreen', 'window']) {
+  test(`a resize during loading keeps the zoom level: ${resize}`, async ({ page }) => {
+    await load(page, lane(10));
+    if (resize === 'leaving fullscreen') await fullscreen(page);
+    await zoomIn(page);
+    await refreshAndAtEachPause(
+      page,
+      lane(10),
+      resize === 'window'
+        ? () => window.dispatchEvent(new Event('resize'))
+        : (count) => count === 1 && document.querySelector('.fullscreen-toggle').click(),
+    );
+    await still(page);
+    expect((await view(page)).k).toBeCloseTo(5, 3);
+  });
+}
+
 test('Zoom Reset does not jump when there is a minimap', async ({ page }) => {
   await load(page, lane(10, minimapOn));
   await zoomIn(page);

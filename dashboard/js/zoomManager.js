@@ -87,8 +87,13 @@ export class ZoomManager {
     return { fitK, fitTransform: d3.zoomIdentity.translate(x, y).scale(fitK) };
   }
 
-  recomputeBaselineFit() {
-    const bounds = this.dashboard.getContentBBox();
+  /** The size of the graph. While new data loads there is no graph to measure, so it is the last one. */
+  getGraphBounds() {
+    const loading = this.dashboard._initialLoading;
+    return (loading && this.lastContentBounds) || this.dashboard.getContentBBox();
+  }
+
+  recomputeBaselineFit(bounds = this.getGraphBounds()) {
     const { fitK, fitTransform } = this.computeFit(bounds);
     this.dashboard.main.fitK = fitK;
     this.dashboard.main.fitTransform = fitTransform;
@@ -148,7 +153,7 @@ export class ZoomManager {
   animateToFit(duration) {
     const { main } = this.dashboard;
     // The baseline can be missing before the first layout change, and old after a resize.
-    const content = this.dashboard.getContentBBox();
+    const content = this.getGraphBounds();
     if (content) Object.assign(main, this.computeFit(content));
     const getFit = () => main.fitTransform || d3.zoomIdentity;
     const ended = this.animateView(duration, (transition) => {
@@ -263,7 +268,9 @@ export class ZoomManager {
     const initialPhase = (this.dashboard?._displayChangeCount || 0) < 3;
     const oldBounds = this.lastContentBounds || this.dashboard.getContentBBox();
     const oldTransform = { ...(this.dashboard.main.transform || { k: 1, x: 0, y: 0 }) };
-    const { fitTransform, bounds } = this.recomputeBaselineFit();
+    // The new graph is drawn now, also when this is the end of the loading.
+    const drawn = this.dashboard.getContentBBox();
+    const { fitTransform, bounds } = this.recomputeBaselineFit(drawn);
 
     // An animation to the whole graph follows the new baseline by itself.
     if (!isInitial && this.animation?.toWholeGraph) return;
@@ -341,7 +348,7 @@ export class ZoomManager {
   zoomToBoundingBox(bbox, { animate = true, duration = 500, enforceMinimumTarget = true } = {}) {
     const targetBounds = enforceMinimumTarget ? this.expandToMinimumTarget(bbox) : bbox;
     const { fitTransform } = this.computeFit(targetBounds);
-    const content = animate && this.dashboard.getContentBBox();
+    const content = animate && this.getGraphBounds();
     if (content && isSameView(fitTransform, this.computeFit(content).fitTransform)) {
       this.animateToFit(duration);
     } else {
