@@ -498,6 +498,13 @@ const demoData = (name) => {
   return { ...data, settings: { ...data.settings, zoomToRoot: false } };
 };
 
+/** Goes to a zoom level at once, with the middle of the graph in view. */
+const zoomTo = (page, level) =>
+  page.evaluate((k) => {
+    const { svg, zoom } = window.dashboard.main;
+    svg.interrupt().call(zoom.transform, window.d3.zoomIdentity.scale(k));
+  }, level);
+
 /** Makes the next animation slow, so that a change comes before its end. */
 const slowDown = () => {
   const { zoomManager } = window.dashboard;
@@ -611,11 +618,8 @@ test('a second double-click fits a graph that became small after one from far aw
 }) => {
   await load(page, demoData('dwh-2'));
   const whole = await doubleClick(page);
-  await page.evaluate(() => {
-    const { svg, zoom } = window.dashboard.main;
-    window.dashboard.deselectAll();
-    svg.call(zoom.transform, window.d3.zoomIdentity.scale(0.1));
-  });
+  await page.evaluate(() => window.dashboard.deselectAll());
+  await zoomTo(page, 0.1);
   await page.evaluate(background);
   await still(page);
   await page.evaluate(() => {
@@ -670,24 +674,44 @@ test('the selection rectangle has the size that a second double-click zooms to',
   const input = demoData('dwh-2');
   input.settings.showBoundingBox = true;
   await load(page, input);
-  await page.evaluate(() => {
-    const { svg, zoom } = window.dashboard.main;
-    svg.call(zoom.transform, window.d3.zoomIdentity.scale(0.1));
-  });
-  for (let i = 0; i < 2; i++) {
+  for (const k of [5, 0.1]) {
+    await zoomTo(page, k);
     await page.evaluate(background);
     await still(page);
   }
-  const { rectangle, root, shown } = await page.evaluate(() => {
+  const { rectangle, root } = await page.evaluate(() => {
     const size = (selection) => {
       const { width, height } = selection.node().getBBox();
       return { width, height };
     };
-    const { container, root, transform, height } = window.dashboard.main;
-    const rectangle = size(container.select('.boundingBox'));
-    return { rectangle, root: size(root.element), shown: height / transform.k };
+    const { container, root } = window.dashboard.main;
+    return { rectangle: size(container.select('.boundingBox')), root: size(root.element) };
   });
   expect(Math.abs(rectangle.width - root.width)).toBeLessThan(10);
-  // A flat graph gets a minimum height
-  expect(rectangle.height).toBeLessThan(shown);
+  expect(Math.abs(rectangle.height - root.height)).toBeLessThan(10);
+});
+
+for (const name of ['dwh-1', 'dwh-2', 'adapter-1', 'dwh-tiny']) {
+  test(`a double-click from far away fits the whole graph: ${name}`, async ({ page }) => {
+    await load(page, demoData(name));
+    const { k } = await doubleClick(page);
+    for (const again of [false, true]) {
+      if (!again) await page.evaluate(() => window.dashboard.deselectAll());
+      await zoomTo(page, 0.1);
+      await page.evaluate(background);
+      await still(page);
+      // Chromium measures text a little wider when it is small
+      expect(Math.abs((await view(page)).k / k - 1)).toBeLessThan(0.02);
+    }
+  });
+}
+
+test('a double-click ends right when the page hides the dashboard meanwhile', async ({ page }) => {
+  await load(page, demoData('dwh-2'));
+  const expected = await doubleClick(page);
+  const hidden = await doubleClick(page, () => {
+    document.querySelector('#graph').style.display = 'none';
+    window.dashboard.onMainDisplayChange();
+  });
+  expect(hidden.k).toBeCloseTo(expected.k, 3);
 });

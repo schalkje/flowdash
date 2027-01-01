@@ -96,7 +96,7 @@ export class ZoomManager {
 
   /**
    * The box of the outermost node, which can differ from the size of the graph. While new data
-   * loads, or the node is not in the page, it is the last one.
+   * loads, or the page does not show the node, it is the last one.
    */
   getRootBounds() {
     const loading = this.dashboard._initialLoading;
@@ -201,18 +201,13 @@ export class ZoomManager {
     return ended;
   }
 
-  /**
-   * Animates the main view to the outermost node, and follows it like animateToFit().
-   * A small node gets its minimum size at the zoom level that the animation starts from.
-   */
+  /** Animates the main view to the outermost node, and follows it like animateToFit(). */
   animateToRoot(duration) {
-    const { k } = this.dashboard.main.transform;
-    return this.animateToFit(duration, () => {
-      const bbox = this.lastRootBounds;
-      if (!bbox) return this.dashboard.main.fitTransform;
-      const box = this.dashboard.computeSaneNodeBoundingBox(this.dashboard.main.root, { k, bbox });
-      return this.computeFit(this.expandToMinimumTarget(box, k)).fitTransform;
-    });
+    return this.animateToFit(duration, () =>
+      this.lastRootBounds
+        ? this.computeFit(this.lastRootBounds).fitTransform
+        : this.dashboard.main.fitTransform,
+    );
   }
 
   /**
@@ -365,12 +360,13 @@ export class ZoomManager {
     this.dashboard.main.scale = (this.dashboard.main.scale || 1) * 0.8;
   }
 
-  expandToMinimumTarget(bbox, k = this.dashboard.main.transform.k || 1) {
+  expandToMinimumTarget(bbox) {
     const z = this.zoomSettings;
     const token = z.minTargetBBoxPx || { w: 24, h: 24 };
     const wMin = Math.max(0, token.w || 0);
     const hMin = Math.max(0, token.h || 0);
     if (wMin === 0 || hMin === 0) return bbox;
+    const k = this.dashboard.main.transform.k || 1;
     const minWorldW = wMin / k;
     const minWorldH = hMin / k;
     const cx = bbox.x + bbox.width / 2;

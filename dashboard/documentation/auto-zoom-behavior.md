@@ -119,7 +119,7 @@ Optional follow-up pass (visual polish only)
 
 - **A3. Double-click zoom to node or neighborhood**
   - Dashboard:
-  - Compute bbox (use Minimum target bbox when only self selected, if enabled) and animate to that bbox via zoom behavior (R6).
+  - Compute bbox (use Minimum target bbox when only self selected, if enabled) and animate to that bbox via zoom behavior (R6). The outermost node gets no minimum size, so that it fits from every zoom level.
     - Update `transform`, then recompute baseline fit (R2) if content bounds changed due to reveal.
   - Minimap:
     - Update viewport eye to match new transform; update scale indicator.

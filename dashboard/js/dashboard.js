@@ -678,11 +678,12 @@ export class Dashboard {
 
   // Compute a DOM-accurate bounding box for a single node and enforce a minimum
   // on-screen size to avoid extreme zooming. Returns a bbox in parent coordinates.
-  computeSaneNodeBoundingBox(
-    node,
+  computeSaneNodeBoundingBox(node) {
     // Start from DOM-based bbox for accuracy
-    { k = this.main.transform.k || 1, bbox = computeBoundingBox(this, [node]) } = {},
-  ) {
+    const bbox = computeBoundingBox(this, [node]);
+    // The outermost node is the whole graph, which has to fit from every zoom level
+    if (node === this.main.root) return bbox;
+    const k = this.main.transform.k || 1;
     const minPx = 80; // minimum visual size in pixels
     const minWorld = minPx / k;
     const cx = bbox.x + bbox.width / 2;
@@ -719,10 +720,10 @@ export class Dashboard {
     };
   }
 
-  /** The box of the outermost node in the page, or null when it is not in the page. */
+  /** The box of the outermost node in the page, or null when the page does not show it. */
   getRootBBox() {
     const { root } = this.main;
-    if (!root?.element?.node()?.isConnected) return null;
+    if (!root?.element?.node()?.getClientRects().length) return null;
     const bbox = computeBoundingBox(this, [root]);
     return Object.values(bbox).every(Number.isFinite) ? bbox : null;
   }
