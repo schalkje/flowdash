@@ -28,10 +28,13 @@ export function zoomButton(node) {
 /**
  * Opens a demo page and waits until it has loaded: the first node is on the main
  * canvas, the first zoom is done and the drawing no longer changes.
+ *
+ * A page that keeps moving by itself needs `stop`, which is called first and ends that.
  */
-export async function openDemo(page, path) {
+export async function openDemo(page, path, { stop = async () => {} } = {}) {
   await page.goto(path);
   await expect(canvas(page).locator('g.dashboard > g').first()).toBeAttached({ timeout: 15000 });
+  await stop();
   // With `zoomToRoot`, the first zoom selects the outermost node.
   await page.waitForFunction(
     () => {

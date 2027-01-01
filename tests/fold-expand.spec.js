@@ -21,14 +21,21 @@ import { openDemo, settled } from './helpers/canvas.js';
 
 // ----- helpers --------------------------------------------------------------
 
-async function gotoDemo(page, path) {
+async function gotoDemo(page, path, options) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
   page.on('console', (msg) => {
     if (msg.type() === 'error') errors.push(`console: ${msg.text()}`);
   });
-  await openDemo(page, path);
+  await openDemo(page, path, options);
   return errors;
+}
+
+/** Pauses a movie page, which starts playing as soon as it has loaded. */
+async function pauseMovie(page) {
+  await expect(page.locator('#btn-play')).toHaveClass(/fe-active/, { timeout: 15000 });
+  await page.click('#btn-pause');
+  await expect(page.locator('#btn-pause')).toHaveClass(/fe-active/);
 }
 
 // The minimap clones every dashboard node into its own SVG inside a
@@ -359,11 +366,9 @@ test.describe('fold / expand — movie pages', () => {
   test('small movie page initialises and runs at least one frame without errors', async ({
     page,
   }) => {
-    const errors = await gotoDemo(page, '/18_foldExpand/05_movie-small/movie-small.html');
-
-    // Pause autoplay so the assertions don't race the next frame.
-    await page.click('#btn-pause');
-    await settled(page);
+    const errors = await gotoDemo(page, '/18_foldExpand/05_movie-small/movie-small.html', {
+      stop: () => pauseMovie(page),
+    });
 
     // The autoplay applied frame 0 immediately; verify the dashboard
     // is alive and the script is exposed.
@@ -386,10 +391,9 @@ test.describe('fold / expand — movie pages', () => {
   test('big movie page loads dwh-tiny, discovers containers, and steps without errors', async ({
     page,
   }) => {
-    const errors = await gotoDemo(page, '/18_foldExpand/06_movie-big/movie-big.html');
-
-    await page.click('#btn-pause');
-    await settled(page);
+    const errors = await gotoDemo(page, '/18_foldExpand/06_movie-big/movie-big.html', {
+      stop: () => pauseMovie(page),
+    });
 
     // The script must contain at least the structural frames plus the
     // wave samples.
