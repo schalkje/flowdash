@@ -131,6 +131,29 @@ test.describe('Equal data leaves the minimap as the user has it', () => {
     expect(await state(page)).toEqual(expected('always', true, false, 'l'));
   });
 
+  test('after the page replaced the settings by only some', async ({ page }) => {
+    await load(page, data());
+    for (const some of [{}, { minimap: { size: 's' } }]) {
+      const size = some.minimap?.size || 'm';
+      await page.evaluate((settings) => {
+        window.dashboard.data.settings = settings;
+      }, some);
+      await refresh(page, data());
+      expect(await state(page)).toEqual(expected('always', true, false, size));
+      expect(
+        await page.evaluate(() => window.dashboard.data.settings.minimap.autoInitMaxNodes),
+      ).toBe(500);
+    }
+  });
+
+  test('with an empty mode, also when the window became smaller', async ({ page }) => {
+    await load(page, data({ mode: null }));
+    await expect(cockpit(page)).toHaveCount(1);
+    await page.setViewportSize({ width: 500, height: 700 });
+    await refresh(page, data({ mode: null }));
+    await expect(cockpit(page)).toHaveCount(1);
+  });
+
   test('on a large dashboard, where the minimap was opened on request', async ({ page }) => {
     const settings = { autoInitMaxNodes: 1 };
     await loadDashboard(page, data(settings));
@@ -203,14 +226,79 @@ test.describe('Other data changes the minimap where it differs', () => {
       }, settings);
       await refreshed(page);
     };
-    await change({ mode: 'hover' });
+    await change({ mode: 'hover', pinned: true });
+    expect(await state(page)).toEqual(expected('hover', true, false, 'm'));
+    await change({ mode: 'hover', pinned: false });
     expect(await state(page)).toMatchObject({ mode: 'hover', pinned: false });
+    for (const off of ['disabled', 'hidden']) {
+      await change({ mode: 'always' });
+      expect(await state(page)).toEqual(expected('always', true, false, 'm'));
+      await change({ mode: off });
+      await expect(cockpit(page)).toHaveCount(0);
+    }
+    await refresh(page, data({ mode: 'hidden' }));
     await change({ mode: 'always' });
     expect(await state(page)).toEqual(expected('always', true, false, 'm'));
-    await change({ mode: 'disabled' });
-    await expect(cockpit(page)).toHaveCount(0);
-    await change({ mode: 'always', enabled: true });
+  });
+
+  test('a mode after data that came while loading', async ({ page }) => {
+    await load(page, data());
+    await page.evaluate(
+      async ([first, second]) => {
+        window.dashboard.destroy();
+        window.dashboard = new window.flowDashboard.Dashboard(first);
+        const ready = window.dashboard.initialize('#graph');
+        window.dashboard.data = second;
+        await ready;
+      },
+      [data({ mode: 'always' }), data({ mode: 'hover' })],
+    );
+    await refreshed(page);
+    expect(await state(page)).toMatchObject({ mode: 'hover', pinned: false });
+    await refresh(page, data({ mode: 'always' }));
     expect(await state(page)).toEqual(expected('always', true, false, 'm'));
+  });
+
+  test('a mode that the page changed between two dashboards', async ({ page }) => {
+    await load(page, data());
+    await page.evaluate(async () => {
+      const used = window.dashboard.data;
+      window.dashboard.destroy();
+      used.settings.minimap.mode = 'hover';
+      window.dashboard = new window.flowDashboard.Dashboard(used);
+      await window.dashboard.initialize('#graph');
+    });
+    await refreshed(page);
+    expect(await state(page)).toMatchObject({ mode: 'hover' });
+    await refresh(page, data({ mode: 'always' }));
+    expect(await state(page)).toEqual(expected('always', true, false, 'm'));
+  });
+
+  test('a mode, also while the pointer was on the minimap before', async ({ page }) => {
+    await load(page, data());
+    await page.evaluate(() => {
+      window.dashboard.minimap.state.isHover = true;
+    });
+    await refresh(page, data({ mode: 'hover', collapsed: true }));
+    expect(await state(page)).toEqual(expected('hover', false, true, 'm'));
+  });
+
+  test('one part of a setting, and not the other parts', async ({ page }) => {
+    await load(page, data());
+    await page.evaluate(() => {
+      const path = 'data.settings.minimap.scaleIndicator.visible';
+      window.flowDashboard.setDashboardProperty(window.dashboard, path, false);
+    });
+    await refresh(page, data({ scaleIndicator: { decimals: 1 } }));
+    const scale = await page.evaluate(() => window.dashboard.data.settings.minimap.scaleIndicator);
+    expect(scale).toEqual({ visible: false, type: 'percent', decimals: 1 });
+    await expect(page.locator('#graph-host .minimap-scale')).toHaveCount(0);
+  });
+
+  test('an empty size, which gives the normal one', async ({ page }) => {
+    await load(page, data({ size: 's' }));
+    await refresh(page, data({ size: null }));
+    expect((await state(page)).drawn).toMatchObject({ width: 244, label: 'M' });
   });
 
   test('the scale', async ({ page }) => {
@@ -330,4 +418,15 @@ test('data that turns off a minimap that the page hid removes it', async ({ page
   });
   await refresh(page, data({ mode: 'disabled' }));
   await expect(cockpit(page)).toHaveCount(0);
+});
+
+test('a minimap that the page hid stays hidden when new data opens it', async ({ page }) => {
+  await load(page, data({ mode: 'hover', collapsed: true }));
+  await page.evaluate(() => {
+    const path = 'data.settings.minimap.mode';
+    window.flowDashboard.setDashboardProperty(window.dashboard, path, 'hidden');
+  });
+  await refresh(page, data({ mode: 'hover', collapsed: false }));
+  await expect(cockpit(page)).toHaveCount(1);
+  await expect(minimap(page)).toBeHidden();
 });

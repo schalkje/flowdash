@@ -125,6 +125,8 @@ export class Dashboard {
           this._data = value || {};
           // As written, before the defaults are merged in, for the freshness check
           this._writtenSettings = this._data.settings;
+          this._data.settings = ConfigManager.mergeWithDefaults(this._data.settings);
+          this._minimapWritten = readMinimapSettings(this._data.settings);
           return;
         }
         this.setData(value);
@@ -132,9 +134,6 @@ export class Dashboard {
       configurable: true,
     });
     this.data = dashboardData;
-
-    this.data.settings = ConfigManager.mergeWithDefaults(this.data.settings);
-    this._minimapWritten = readMinimapSettings(this.data.settings);
 
     // Pre-render state tracking
     this._suspendStatusChanges = false;
@@ -833,9 +832,6 @@ export class Dashboard {
       // The page changed the settings in use and passes them again.
       const shownMode = this.minimap?.shownMode;
       isNewMode = shownMode !== undefined && settings.minimap?.mode !== shownMode;
-      if (isNewMode && isMinimapOn(settings.minimap)) {
-        settings.minimap.pinned = settings.minimap.mode === 'always';
-      }
     } else {
       leaveMinimapSettings(previous);
       this._minimapWritten = readMinimapSettings(settings);
@@ -843,12 +839,10 @@ export class Dashboard {
       isNewMode = before.mode !== this._minimapWritten.mode;
     }
     if (!this.minimap?.svg) return;
-    if (isMinimapOn(settings.minimap)) {
-      if (isNewMode) this.minimap.startMode();
-      return;
-    }
+    if (isMinimapOn(settings.minimap) && (!isNewMode || this.minimap.startMode())) return;
     // setDashboardProperty() hides a minimap without removing it, and can show it again.
-    const isHiddenByPage = settings.minimap?.mode === 'disabled' && settings.minimap.enabled;
+    const isHiddenByPage =
+      settings.minimap?.mode === 'disabled' && settings.minimap.enabled !== false;
     if (isHiddenByPage && !isNewMode) return;
     this.minimap.destroy();
     this._minimapInitialized = false;
@@ -981,6 +975,7 @@ export class Dashboard {
       root.getAllNodes(false).forEach((node) => node.simulation?.simulation?.stop());
     }
     this.minimap.destroy();
+    leaveMinimapSettings(this._data.settings);
     this.loadingOverlay?.destroy();
     this.loadingOverlay = null;
 
@@ -3552,7 +3547,6 @@ export function setDashboardProperty(dashboardObject, propertyPath, value) {
         mm.pinned = false;
         dash.minimap.setCollapsed(!!mm.collapsed); // shows the icon again after 'hidden'
       } else if (newMode === 'disabled') {
-        mm.enabled = true; // still drawn, so it can be shown again
         dash.minimap.setCollapsed(true);
       }
       dash.minimap.position();

@@ -207,9 +207,15 @@ export class Minimap {
    */
   startMode() {
     const mm = this.dashboard.data.settings.minimap;
+    const isSmallScreen = typeof window !== 'undefined' && (window.innerWidth || 0) < 600;
+    mm.mode = mm.mode || (isSmallScreen ? 'disabled' : 'hover');
     const { mode, enabled, pinned, collapsed } = startSettings(mm);
     Object.assign(mm, { mode, enabled, pinned, collapsed });
     this.shownMode = mode;
+    // What the user is doing belongs to the mode before.
+    clearTimeout(this.state.showTimer);
+    clearTimeout(this.state.hideTimer);
+    Object.assign(this.state, { isHover: false, interacting: false });
     if (mode === 'disabled') return false;
 
     // Persistent collapsed state
@@ -224,11 +230,13 @@ export class Minimap {
 
   /** Makes the drawn minimap show its settings. */
   applySettings() {
+    const mm = this.dashboard.data.settings.minimap;
     this.resize();
     this.updateSizeLabel();
-    this.showScale(this.dashboard.data.settings.minimap.scaleIndicator?.visible !== false);
+    this.showScale(mm.scaleIndicator?.visible !== false);
     this.updateScaleIndicator();
-    this.setCollapsed(this.dashboard.data.settings.minimap.collapsed === true);
+    // setDashboardProperty() hides a minimap by collapsing it in the mode 'disabled'.
+    this.setCollapsed(mm.collapsed === true || mm.mode === 'disabled');
     this.updateVisibilityByZoom();
     this.updatePinVisualState();
   }
@@ -236,7 +244,7 @@ export class Minimap {
   updateSizeLabel() {
     const token = this.dashboard.data.settings.minimap.size;
     const label =
-      typeof token === 'object' ? token.label || 'M' : String(token || 'm').toUpperCase();
+      typeof token === 'object' ? token?.label || 'M' : String(token || 'm').toUpperCase();
     this.sizeLabel.text(label);
   }
 

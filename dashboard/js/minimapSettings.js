@@ -7,42 +7,45 @@ import { copyOf } from './configManager.js';
  */
 const records = new WeakMap();
 
-const isObject = (value) => value !== null && typeof value === 'object';
+const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 function isSame(a, b) {
+  if (Array.isArray(a) && Array.isArray(b)) return isSame({ ...a }, { ...b });
   if (!isObject(a) || !isObject(b)) return Object.is(a, b);
   const keys = Object.keys(a);
   return (
-    Array.isArray(a) === Array.isArray(b) &&
-    keys.length === Object.keys(b).length &&
-    keys.every((key) => key in b && isSame(a[key], b[key]))
+    keys.length === Object.keys(b).length && keys.every((key) => key in b && isSame(a[key], b[key]))
   );
 }
 
-/** Puts the values that differ between `before` and `after` over those of `target`. */
+/**
+ * Puts the values that differ between `before` and `after` over those of `target`. A size
+ * is one value, also when it is given as a width and height.
+ */
 function withChanges(target, before, after) {
   if (!isObject(target) || !isObject(before) || !isObject(after)) {
     return isSame(before, after) ? target : copyOf(after);
   }
   const result = copyOf(target);
   for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
-    if (!isSame(before[key], after[key])) result[key] = copyOf(after[key]);
+    result[key] =
+      key === 'size' && !isSame(before.size, after.size)
+        ? copyOf(after.size)
+        : withChanges(result[key], before[key], after[key]);
   }
   return result;
 }
 
 /**
  * The settings as a minimap starts with them on a new dashboard. Every way to have no
- * minimap becomes the mode 'disabled'.
+ * minimap becomes the mode 'disabled'. An empty mode stays empty, as what it means
+ * depends on the width of the window when the minimap starts.
  */
 export function startSettings(minimap) {
   const start = isObject(minimap) ? copyOf(minimap) : {};
-  const isSmallScreen = typeof window !== 'undefined' && (window.innerWidth || 0) < 600;
-  start.mode = start.mode || (isSmallScreen ? 'disabled' : 'hover');
-  if (!isObject(minimap) || start.enabled === false || start.mode === 'hidden') {
-    start.mode = 'disabled';
-  }
-  start.enabled = start.mode !== 'disabled';
+  start.enabled = isObject(minimap) && start.enabled !== false;
+  if (!start.enabled || start.mode === 'hidden') start.mode = 'disabled';
+  start.mode ||= null;
   if (start.mode === 'always') {
     start.collapsed = false;
     start.pinned = true;
@@ -83,8 +86,13 @@ export function leaveMinimapSettings(settings) {
  * @param {object} after - of the new data, from readMinimapSettings()
  */
 export function carryOverMinimap(current, before, after) {
-  if (isSame(before, after)) return copyOf(current);
-  const result = withChanges(isObject(current) ? current : before, before, after);
+  // The page can have replaced the settings by an object with only some of them.
+  const complete = copyOf(before);
+  if (isObject(current)) Object.assign(complete, { enabled: true }, copyOf(current));
+  if (isSame(before, after)) {
+    return isObject(current) || current === undefined ? complete : current;
+  }
+  const result = withChanges(complete, before, after);
   if (before.mode !== after.mode) {
     // A new mode starts as on a new dashboard, also when the user had chosen it already
     for (const key of ['enabled', 'pinned', 'collapsed']) result[key] = after[key];
