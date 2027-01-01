@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { canvas } from './helpers/canvas.js';
+import { canvas, openDemo } from './helpers/canvas.js';
 
 // Clean adapter tests: three categories applied across pages
 // 1) Node and edge positioning
@@ -8,11 +8,8 @@ import { canvas } from './helpers/canvas.js';
 
 // Shared helpers
 async function gotoAndReady(page, path) {
-  await page.goto(path);
-  await page.waitForSelector('svg', { timeout: 10000 });
-  await page.waitForSelector('g.adapter', { timeout: 10000 });
-  // allow render/layout
-  await page.waitForTimeout(250);
+  await openDemo(page, path);
+  await expect(canvas(page).locator('g.adapter').first()).toBeAttached();
 }
 
 async function waitForStableAdapter(page) {

@@ -17,20 +17,26 @@
 // which is the same convention the lane / columns specs use.
 
 import { test, expect } from '@playwright/test';
+import { openDemo, settled } from './helpers/canvas.js';
 
 // ----- helpers --------------------------------------------------------------
 
-async function gotoDemo(page, path) {
+async function gotoDemo(page, path, options) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
   page.on('console', (msg) => {
     if (msg.type() === 'error') errors.push(`console: ${msg.text()}`);
   });
-  await page.goto(path);
-  await page.waitForFunction(() => window.flowdash !== undefined, { timeout: 15000 });
-  // Give layout & simulation a beat to settle.
-  await page.waitForTimeout(400);
+  await openDemo(page, path, options);
   return errors;
+}
+
+/** Pauses a movie page, which starts playing as soon as it has loaded. */
+async function pauseMovie(page) {
+  // The status shows a step once the script runs, and only then do the buttons work.
+  await expect(page.locator('#fe-status')).toHaveText(/^step \d+ \/ \d+/, { timeout: 15000 });
+  await page.click('#btn-pause');
+  await expect(page.locator('#btn-pause')).toHaveClass(/fe-active/);
 }
 
 // The minimap clones every dashboard node into its own SVG inside a
@@ -68,7 +74,7 @@ async function setCollapsed(page, id, value) {
     },
     { id, value },
   );
-  await page.waitForTimeout(250);
+  await settled(page);
 }
 
 async function getCollapsed(page, id) {
@@ -105,7 +111,7 @@ async function setLeafState(page, leafId, value) {
     },
     { leafId, value },
   );
-  await page.waitForTimeout(250);
+  await settled(page);
 }
 
 // ----- tests ----------------------------------------------------------------
@@ -164,7 +170,7 @@ test.describe('fold / expand — simple', () => {
     const zoomBtn = page.locator(`${SCOPE} g[id="lane1"] g.zoom-button`).first();
     await expect(zoomBtn).toBeVisible();
     await zoomBtn.click({ force: true });
-    await page.waitForTimeout(300);
+    await settled(page);
 
     expect(await getCollapsed(page, 'lane1')).toBe(true);
     const collapsed = await nodeBox(page, 'lane1');
@@ -297,19 +303,16 @@ test.describe('fold / expand — nested', () => {
     await setCollapsed(page, 'wing-a', false);
 
     for (const childId of ['rect-a1', 'rect-a2']) {
-      const bounds = await page.evaluate(
-        ({ scope, id }) => {
-          const el = document.querySelector(`${scope} g[id="${id}"]`);
-          const r = el?.getBoundingClientRect();
-          return r ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom } : null;
-        },
-        { scope: SCOPE, id: childId },
+      // Both in one call, so that the view cannot move in between.
+      const [bounds, parentBounds] = await page.evaluate(
+        ({ scope, ids }) =>
+          ids.map((id) => {
+            const el = document.querySelector(`${scope} g[id="${id}"]`);
+            const r = el?.getBoundingClientRect();
+            return r ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom } : null;
+          }),
+        { scope: SCOPE, ids: [childId, 'wing-a'] },
       );
-      const parentBounds = await page.evaluate((scope) => {
-        const el = document.querySelector(`${scope} g[id="wing-a"]`);
-        const r = el?.getBoundingClientRect();
-        return r ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom } : null;
-      }, SCOPE);
       expect(bounds, `${childId} bounds`).not.toBeNull();
       expect(parentBounds, 'wing-a bounds').not.toBeNull();
       // Allow a small tolerance for stroke / anti-alias half-pixels.
@@ -364,11 +367,9 @@ test.describe('fold / expand — movie pages', () => {
   test('small movie page initialises and runs at least one frame without errors', async ({
     page,
   }) => {
-    const errors = await gotoDemo(page, '/18_foldExpand/05_movie-small/movie-small.html');
-
-    // Pause autoplay so the assertions don't race the next frame.
-    await page.click('#btn-pause');
-    await page.waitForTimeout(150);
+    const errors = await gotoDemo(page, '/18_foldExpand/05_movie-small/movie-small.html', {
+      stop: () => pauseMovie(page),
+    });
 
     // The autoplay applied frame 0 immediately; verify the dashboard
     // is alive and the script is exposed.
@@ -378,11 +379,11 @@ test.describe('fold / expand — movie pages', () => {
 
     // Step once explicitly and confirm the dashboard accepts it.
     await page.click('#btn-step');
-    await page.waitForTimeout(250);
+    await settled(page);
 
     // Reset returns us to a known good state.
     await page.click('#btn-reset');
-    await page.waitForTimeout(250);
+    await settled(page);
     await expect(page.locator(`${SCOPE} g[id="stage"]`)).toBeVisible();
 
     expect(errors, `unexpected runtime errors:\n${errors.join('\n')}`).toEqual([]);
@@ -391,10 +392,9 @@ test.describe('fold / expand — movie pages', () => {
   test('big movie page loads dwh-tiny, discovers containers, and steps without errors', async ({
     page,
   }) => {
-    const errors = await gotoDemo(page, '/18_foldExpand/06_movie-big/movie-big.html');
-
-    await page.click('#btn-pause');
-    await page.waitForTimeout(200);
+    const errors = await gotoDemo(page, '/18_foldExpand/06_movie-big/movie-big.html', {
+      stop: () => pauseMovie(page),
+    });
 
     // The script must contain at least the structural frames plus the
     // wave samples.
@@ -410,7 +410,7 @@ test.describe('fold / expand — movie pages', () => {
     // Step a few times to walk the script forward.
     for (let i = 0; i < 4; i++) {
       await page.click('#btn-step');
-      await page.waitForTimeout(150);
+      await settled(page);
     }
 
     expect(errors, `unexpected runtime errors:\n${errors.join('\n')}`).toEqual([]);
