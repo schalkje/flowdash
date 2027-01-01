@@ -88,10 +88,14 @@ export class ZoomManager {
     return { fitK, fitTransform: d3.zoomIdentity.translate(x, y).scale(fitK) };
   }
 
-  /** The size of the graph. While new data loads there is no graph to measure, so it is the last one. */
+  /** Whether there may be no graph to measure: while new data loads, or after that failed. */
+  isGraphMissing() {
+    return this.dashboard._initialLoading || !this.dashboard._isGraphDrawn();
+  }
+
+  /** The size of the graph, or the last one when there is no graph to measure. */
   getGraphBounds() {
-    const loading = this.dashboard._initialLoading;
-    return (loading && this.lastContentBounds) || this.dashboard.getContentBBox();
+    return (this.isGraphMissing() && this.lastContentBounds) || this.dashboard.getContentBBox();
   }
 
   /**
@@ -99,8 +103,11 @@ export class ZoomManager {
    * loads, or the page does not show the node, it is the last one.
    */
   getRootBounds() {
-    const loading = this.dashboard._initialLoading;
-    return (loading && this.lastRootBounds) || this.dashboard.getRootBBox() || this.lastRootBounds;
+    return (
+      (this.isGraphMissing() && this.lastRootBounds) ||
+      this.dashboard.getRootBBox() ||
+      this.lastRootBounds
+    );
   }
 
   recomputeBaselineFit(bounds = this.getGraphBounds(), rootBounds = this.getRootBounds()) {

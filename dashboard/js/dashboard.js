@@ -748,18 +748,28 @@ export class Dashboard {
 
       await this._setDataContinue(newDashboardData);
     });
+    let failed = false;
     try {
       await refresh;
     } catch (error) {
+      failed = true;
       // It can fail while it holds back layout changes, as batch() also does
       this._suspendDisplayChange = Boolean(this._inBatch);
       throw error;
     } finally {
       this._refreshCount--;
+      if (failed && this._isInitialized) this._endLoading();
     }
   }
 
-  /** Whether the graph is in the page. It is not while setData() makes a new one. */
+  /** Hides the loading message, unless a refresh is still under way. */
+  _endLoading() {
+    if (!this._initialLoading || this._refreshCount > 0) return;
+    this._initialLoading = false;
+    this.hideLoading();
+  }
+
+  /** Whether the graph is in the page. It is not while setData() makes a new one, or after that failed. */
   _isGraphDrawn() {
     const element = this.main.root?.element?.node();
     return !element || this.main.svg.node().contains(element);
@@ -2409,11 +2419,7 @@ export class Dashboard {
       }
       if (this._isGraphDrawn()) this._handleDisplayChange();
 
-      if (this._initialLoading && this._refreshCount === 0) {
-        this._initialLoading = false;
-        this.hideLoading();
-      }
-
+      this._endLoading();
       this._displayChangeScheduled = false;
       // Public `render` event (issue #14). Emit AFTER clearing the
       // coalescing flag so re-entrant mutations from handlers schedule

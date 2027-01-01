@@ -693,12 +693,16 @@ for (const [name, input] of Object.entries({
     const rejected = await page.evaluate(async (input) => {
       const { dashboard } = window;
       dashboard.onMainDisplayChange();
-      return dashboard.setData(input).then(
+      const { fitK } = dashboard.main;
+      const failed = await dashboard.setData(input).then(
         () => false,
         () => true,
       );
+      dashboard.zoomManager.recomputeBaselineFit();
+      return { failed, loading: dashboard._initialLoading, change: dashboard.main.fitK / fitK };
     }, input);
-    expect(rejected).toBe(true);
+    expect(rejected).toEqual({ failed: true, loading: false, change: 1 });
+    await expect(page.locator('.flowdash-loading')).toBeHidden();
     await expectLayoutChangeHandled(page);
 
     await page.evaluate((input) => window.dashboard.setData(input), lane(10));
