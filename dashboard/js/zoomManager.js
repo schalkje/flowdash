@@ -42,7 +42,10 @@ export class ZoomManager {
     this.lastContentBounds = null;
     this.lastFitK = 1;
     this._syncing = false;
-    /** The animation of the main view that is under way, with the content bounds at its start. */
+    /**
+     * The animation of the main view that is under way, with the content bounds that the
+     * last layout change before it was handled with.
+     */
     this.animation = null;
   }
 
@@ -119,7 +122,7 @@ export class ZoomManager {
   animateView(duration, method, ...args) {
     return new Promise((resolve) => {
       const transition = this.dashboard.main.svg.transition().duration(duration);
-      const animation = { bounds: this.dashboard.getContentBBox() };
+      const animation = { bounds: this.lastContentBounds };
       this.animation = animation;
       const done = () => {
         if (this.animation === animation) this.animation = null;
@@ -214,7 +217,7 @@ export class ZoomManager {
     const { fitK, fitTransform, bounds } = this.recomputeBaselineFit();
 
     // Detect significant content size changes (e.g., collapse/expand)
-    // During an animation, since its start: small changes can add up.
+    // During an animation, since the last layout change before it: small changes can add up.
     const comparedBounds = this.animation?.bounds || oldBounds;
     const boundsChanged = comparedBounds && bounds && sizeDiffers(comparedBounds, bounds, 0.3);
 

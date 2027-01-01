@@ -168,6 +168,34 @@ test('a small change during the first zoom after loading brings the whole graph 
   await expectWholeGraph(page);
 });
 
+for (const [name, start] of Object.entries({ zoomButton, pan })) {
+  test(`data of another size just before an animation brings the whole graph into view: ${name}`, async ({
+    page,
+  }) => {
+    await load(page, lane(12));
+    await page.evaluate(
+      `(async () => {
+        await window.dashboard.setData(${JSON.stringify(lane(2))});
+        (${start})();
+      })()`,
+    );
+    await expectWholeGraph(page);
+  });
+}
+
+test('an animation that starts while equal data loads goes on', async ({ page }) => {
+  await load(page);
+  await zoomIn(page);
+  await page.evaluate(async (input) => {
+    const loading = window.dashboard.setData(input);
+    for (let i = 0; i < 2; i++) await new Promise((resolve) => setTimeout(resolve));
+    window.dashboard.zoomManager.zoomOut();
+    await loading;
+  }, baselineData());
+  await settled(page);
+  expect((await view(page)).k).toBeCloseTo(4, 3);
+});
+
 test('without an animation, a layout change keeps the zoom level and centres the graph', async ({
   page,
 }) => {
