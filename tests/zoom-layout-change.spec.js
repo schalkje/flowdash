@@ -9,6 +9,13 @@ const view = (page) =>
     return { k, x, y };
   });
 
+/** Waits for the end of an animation too: on a slow machine the view can pause during one. */
+async function still(page) {
+  await settled(page);
+  await page.waitForFunction(() => !window.dashboard.zoomManager.animation);
+  await settled(page);
+}
+
 /** Zooms far in, away from the graph, without an animation. */
 const zoomIn = (page) =>
   page.evaluate(() => {
@@ -27,7 +34,7 @@ async function load(page, input = baselineData()) {
       await frame();
     }
   });
-  await settled(page);
+  await still(page);
 }
 
 const background = () =>
@@ -39,7 +46,7 @@ const pan = () => {
 };
 
 async function expectSameView(page, expected) {
-  await settled(page);
+  await still(page);
   const now = await view(page);
   expect(now.k).toBeCloseTo(expected.k, 3);
   expect(now.x).toBeCloseTo(expected.x, 0);
@@ -54,7 +61,7 @@ for (const [name, start] of Object.entries({ background, node, zoomButton, pan }
       await load(page);
       await zoomIn(page);
       await page.evaluate(start);
-      await settled(page);
+      await still(page);
       const expected = await view(page);
 
       await page.evaluate(() => window.dashboard.deselectAll());
@@ -74,7 +81,7 @@ test('a double-click right after setData() brings the whole graph into view', as
   await load(page);
   await zoomIn(page);
   await page.evaluate(background);
-  await settled(page);
+  await still(page);
   const expected = await view(page);
 
   await zoomIn(page);
@@ -89,7 +96,7 @@ test('a refresh with equal data does not stop a zoom that is under way', async (
   await load(page);
   await zoomIn(page);
   await page.evaluate(background);
-  await settled(page);
+  await still(page);
   const expected = await view(page);
 
   await zoomIn(page);
@@ -132,7 +139,7 @@ const lane = (count, settings) => ({
 });
 
 async function expectWholeGraph(page) {
-  await settled(page);
+  await still(page);
   const fit = await page.evaluate(() => {
     const { k, x, y } = window.dashboard.zoomManager.recomputeBaselineFit().fitTransform;
     return { k, x, y };
@@ -148,7 +155,7 @@ test('small changes that add up during an animation bring the whole graph into v
     async (steps) => {
       // Slow, so that every change comes before the end
       const { zoomManager } = window.dashboard;
-      zoomManager.zoomToBoundingBox(window.dashboard.getContentBBox(), { duration: 6000 });
+      zoomManager.animateView(6000, window.dashboard.main.zoom.scaleBy, 0.8);
       for (const input of steps) {
         await window.dashboard.setData(input);
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -167,6 +174,256 @@ test('a small change during the first zoom after loading brings the whole graph 
   await page.evaluate((d) => window.dashboard.setData(d), lane(12, { zoomToRoot: true }));
   await expectWholeGraph(page);
 });
+
+const reset = () => window.dashboard.zoomReset();
+const minimapOn = { minimap: { enabled: true, mode: 'always' } };
+
+for (const [name, start] of Object.entries({ background, reset })) {
+  for (const settings of [undefined, minimapOn]) {
+    for (const from of ['the whole graph', 'close by']) {
+      const title = `${name} from ${from}${settings ? ', with a minimap' : ''}`;
+      test(`a zoom to the whole graph follows a small change: ${title}`, async ({ page }) => {
+        await load(page, lane(10, settings));
+        if (from === 'close by') await zoomIn(page);
+        // Slow, so that the change comes before the end
+        await page.evaluate(() => {
+          const { zoomManager } = window.dashboard;
+          const animate = zoomManager.animateView.bind(zoomManager);
+          zoomManager.animateView = (duration, ...rest) => {
+            zoomManager.animateView = animate;
+            return animate(duration * 5, ...rest);
+          };
+        });
+        await page.evaluate(
+          `(async () => {
+            (${start})();
+            await new Promise((resolve) => setTimeout(resolve, 150));
+            await window.dashboard.setData(${JSON.stringify(lane(12, settings))});
+          })()`,
+        );
+        await expectWholeGraph(page);
+      });
+    }
+  }
+}
+
+/** Starts a slow Zoom Reset from close by, and changes the size of the graph at each given moment. */
+const resetWithChanges = (page, changes) =>
+  page.evaluate(async (changes) => {
+    const { dashboard } = window;
+    const { main, zoomManager } = dashboard;
+    const box = dashboard.getContentBBox();
+    let size = 1;
+    dashboard.getContentBBox = () => ({ ...box, height: box.height * size });
+    zoomManager.animateToFit(2000);
+    const start = performance.now();
+    const levels = [];
+    for (let now = 0; now < 2500; now = performance.now() - start) {
+      while (changes.length && changes[0].at <= now) {
+        size = changes.shift().size;
+        zoomManager.handleLayoutChange();
+      }
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      levels.push({ part: (performance.now() - start) / 2000, k: main.transform.k });
+    }
+    return { levels, end: { ...main.transform }, fit: { ...main.fitTransform } };
+  }, changes);
+
+test('a zoom to the whole graph follows a change after changes too small to see', async ({
+  page,
+}) => {
+  await load(page, lane(10));
+  await zoomIn(page);
+  const { end, fit } = await resetWithChanges(page, [
+    ...Array.from({ length: 8 }, (_, i) => ({ at: 100 + i * 50, size: 1 + (i + 1) * 0.0009 })),
+    { at: 800, size: 1.2 },
+  ]);
+  expect(end.k).toBeCloseTo(fit.k, 3);
+  expect(end.y).toBeCloseTo(fit.y, 0);
+});
+
+test('a zoom to the whole graph keeps moving while the graph keeps changing', async ({ page }) => {
+  await load(page, lane(10));
+  await zoomIn(page);
+  const changes = Array.from({ length: 95 }, (_, i) => ({ at: i * 16, size: 1 + i * 0.002 }));
+  const { levels, end, fit } = await resetWithChanges(page, changes);
+  const late = levels.find(({ part }) => part > 0.75);
+  expect(late.k).toBeLessThan(fit.k + (5 - fit.k) / 2);
+  expect(end.k).toBeCloseTo(fit.k, 3);
+});
+
+test('a pan keeps its zoom level when the whole graph is in view and grows', async ({ page }) => {
+  await load(page, lane(10));
+  const before = await view(page);
+  const result = await page.evaluate(async (input) => {
+    const { dashboard } = window;
+    const panned = dashboard.panToBounds({ x: 0, y: 0, width: 1, height: 1 });
+    await dashboard.setData(input);
+    await panned;
+    return { animating: !!dashboard.zoomManager.animation, k: dashboard.main.transform.k };
+  }, lane(12));
+  expect(result.animating).toBe(false);
+  expect(result.k).toBeCloseTo(before.k, 3);
+});
+
+test('Zoom Reset goes on when the minimap was being zoomed', async ({ page }) => {
+  await load(page, lane(10, minimapOn));
+  await page.evaluate(async () => {
+    const { minimap } = window.dashboard;
+    minimap.svg.transition().duration(2000).call(minimap.zoom.scaleBy, 3);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    window.dashboard.zoomReset();
+  });
+  await expectWholeGraph(page);
+});
+
+/** Waits for the animation, and compares the view with the size that the graph and the page have now. */
+async function expectFitsNow(page) {
+  await still(page);
+  const { now, fit } = await page.evaluate(() => {
+    const { main, zoomManager } = window.dashboard;
+    const box = window.dashboard.getContentBBox();
+    return { now: { ...main.transform }, fit: zoomManager.computeFit(box).fitTransform };
+  });
+  expect(now.k).toBeCloseTo(fit.k, 3);
+  expect(now.x).toBeCloseTo(fit.x, 0);
+  expect(now.y).toBeCloseTo(fit.y, 0);
+}
+
+const fullscreen = (page) =>
+  page.evaluate(() => document.querySelector('.fullscreen-toggle').click());
+
+for (const [name, start] of Object.entries({ background, reset })) {
+  test(`a zoom just after loading goes to the whole graph: ${name}`, async ({ page }) => {
+    await loadDashboard(page, baselineData());
+    await page.evaluate(`(${start})()`);
+    await expectFitsNow(page);
+  });
+
+  test(`a zoom after leaving fullscreen goes to the whole graph: ${name}`, async ({ page }) => {
+    await load(page);
+    await fullscreen(page);
+    await fullscreen(page);
+    await page.evaluate(`(${start})()`);
+    await expectFitsNow(page);
+  });
+
+  for (const settings of [undefined, minimapOn]) {
+    for (const resize of ['window', 'fullscreen', 'leaving fullscreen']) {
+      const title = `${name}, ${resize}${settings ? ', with a minimap' : ''}`;
+      test(`a resize does not stop a zoom to the whole graph: ${title}`, async ({ page }) => {
+        await load(page, baselineData(settings));
+        if (resize === 'leaving fullscreen') await fullscreen(page);
+        await zoomIn(page);
+        await page.evaluate(
+          `(async () => {
+            (${start})();
+            await new Promise((resolve) => setTimeout(resolve, 150));
+            if (${resize === 'window'}) {
+              document.querySelector('#graph').style.width = '500px';
+              window.dispatchEvent(new Event('resize'));
+            } else document.querySelector('.fullscreen-toggle').click();
+          })()`,
+        );
+        await expectFitsNow(page);
+      });
+    }
+  }
+}
+
+/** Loads the same data again, and calls a function at each pause in the loading, in the page. */
+const refreshAndAtEachPause = (page, input, atPause) =>
+  page.evaluate(
+    `(async () => {
+      const { dashboard } = window;
+      const pause = dashboard._yieldToMain;
+      const results = [];
+      dashboard._yieldToMain = async function (...args) {
+        if (dashboard._initialLoading) results.push(await (${atPause})(results.length));
+        return pause.apply(this, args);
+      };
+      await dashboard.setData(${JSON.stringify(input)});
+      dashboard._yieldToMain = pause;
+      return results;
+    })()`,
+  );
+
+for (const from of ['the whole graph', 'close by']) {
+  test(`Zoom Reset during loading ends with the whole graph: from ${from}`, async ({ page }) => {
+    await load(page, lane(10));
+    if (from === 'close by') await zoomIn(page);
+    const fit = await page.evaluate(() => window.dashboard.main.fitK);
+    const levels = await refreshAndAtEachPause(page, lane(10), async () => {
+      await window.dashboard.zoomManager.animateToFit(50);
+      return window.dashboard.main.transform.k;
+    });
+    expect(levels.length).toBeGreaterThan(2);
+    for (const level of levels) expect(level).toBeCloseTo(fit, 3);
+    await expectFitsNow(page);
+  });
+}
+
+for (const resize of ['leaving fullscreen', 'window']) {
+  test(`a resize during loading keeps the zoom level: ${resize}`, async ({ page }) => {
+    await load(page, lane(10));
+    if (resize === 'leaving fullscreen') await fullscreen(page);
+    await zoomIn(page);
+    await refreshAndAtEachPause(
+      page,
+      lane(10),
+      resize === 'window'
+        ? () => window.dispatchEvent(new Event('resize'))
+        : (count) => count === 1 && document.querySelector('.fullscreen-toggle').click(),
+    );
+    await still(page);
+    expect((await view(page)).k).toBeCloseTo(5, 3);
+  });
+}
+
+test('Zoom Reset does not jump when there is a minimap', async ({ page }) => {
+  await load(page, lane(10, minimapOn));
+  await zoomIn(page);
+  const levels = await page.evaluate(async () => {
+    const { main } = window.dashboard;
+    const result = [];
+    window.dashboard.zoomReset();
+    for (const end = performance.now() + 1000; performance.now() < end; ) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      result.push(main.transform.k);
+    }
+    return result;
+  });
+  const fit = await page.evaluate(() => window.dashboard.main.fitK);
+  // d3 zooms out a little on its way, to travel; the jump went to 1, far below.
+  expect(Math.min(...levels)).toBeGreaterThan(fit * 0.9);
+  expect(levels.at(-1)).toBeCloseTo(fit, 3);
+});
+
+for (const [title, refreshed, place] of [
+  ['', false, 0.5],
+  [', also after a refresh', true, 0.5],
+  [', away from its center', false, 0.1],
+]) {
+  test(`a wheel on the minimap goes on from the view${title}`, async ({ page }) => {
+    await load(page, lane(10, minimapOn));
+    await zoomIn(page);
+    if (refreshed) await page.evaluate((d) => window.dashboard.setData(d), lane(10, minimapOn));
+    await still(page);
+    const before = await view(page);
+    // Not with the mouse: for some seconds after a refresh, the loading message covers the graph.
+    await page.evaluate((place) => {
+      const svg = window.dashboard.minimap.svg.node();
+      const { x, y, width, height } = svg.getBoundingClientRect();
+      const at = { clientX: x + width * place, clientY: y + height * place };
+      svg.dispatchEvent(new WheelEvent('wheel', { deltaY: 20, bubbles: true, ...at }));
+    }, place);
+    await expect.poll(async () => (await view(page)).k).toBeLessThan(4.99);
+    const after = await view(page);
+    expect(after.k).toBeGreaterThan(4);
+    expect(after.x / after.k).toBeCloseTo(before.x / before.k, 1);
+    expect(after.y / after.k).toBeCloseTo(before.y / before.k, 1);
+  });
+}
 
 for (const [name, start] of Object.entries({ zoomButton, pan })) {
   test(`data of another size just before an animation brings the whole graph into view: ${name}`, async ({
@@ -192,7 +449,7 @@ test('an animation that starts while equal data loads goes on', async ({ page })
     window.dashboard.zoomManager.zoomOut();
     await loading;
   }, baselineData());
-  await settled(page);
+  await still(page);
   expect((await view(page)).k).toBeCloseTo(4, 3);
 });
 
@@ -202,7 +459,7 @@ test('without an animation, a layout change keeps the zoom level and centres the
   await load(page);
   // Also after an animation that ended and one that was stopped
   await page.evaluate(background);
-  await settled(page);
+  await still(page);
   await page.evaluate(background);
   await zoomIn(page);
   const { x, y } = await page.evaluate(() => {

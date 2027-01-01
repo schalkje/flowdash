@@ -23,7 +23,7 @@ Tip: The fullscreen toggle works seamlessly with the minimap; when maximized, th
   - When zoom is at fit/fully zoomed‑out: show a compact icon button only
   - When zoomed‑in: show a small preview version of the minimap
   - Smooth fade/slide transitions in/out; configurable hover delay and dismiss delay
- - **User‑collapsed state (always/hover)**: Users can manually hide/collapse the minimap in both `always` and `hover` modes. When collapsed, only a small icon remains visible at the bottom‑right; clicking it expands the minimap again.
+- **User‑collapsed state (always/hover)**: Users can manually hide/collapse the minimap in both `always` and `hover` modes. When collapsed, only a small icon remains visible at the bottom‑right; clicking it expands the minimap again.
 - **Responsive**: Size, hit‑targets, and layout adapt to screen size and pixel density (see responsive guidance in [MapLibrary](https://www.maplibrary.org/10067/7-best-practices-for-responsive-map-design/?utm_source=openai)).
 - **Consistent design**: Colors, typography, spacing, and iconography match dashboard theming for coherence (see experience design principles in [FasterCapital](https://fastercapital.com/articles/10-Best-practices-for-experience-design-principles-in-mapping.html?utm_source=openai)).
 - **User control**: Allow configuring position (corners), size (S/M/L, or px), and opacity to taste. Consider use‑case guidance on placement (e.g., bottom‑right) from [GameVoyages](https://gamevoyages.com/what-is-the-best-position-for-minimap/?utm_source=openai).
@@ -108,7 +108,7 @@ Backward compatibility: If a legacy `minimapSelector` is provided, we may ignore
 - **Viewport “Eye”**: Shows which region of the diagram is currently visible.
 - **Drag the Eye**: Dragging the viewport rectangle in the minimap pans the main view.
 - **Click/Drag to Center**: Clicking a location in the minimap recenters the main view.
-- **Zoom on Minimap**: Wheel/gesture zoom on the minimap adjusts the main view’s zoom and center.
+- **Zoom on Minimap**: Wheel/gesture zoom on the minimap adjusts the main view’s zoom level, starting from the one that the main view has. The center of the main view stays where it is.
 - **Two‑way Sync**: Main view zoom/pan updates the minimap eye, and minimap interactions update the main view.
 
 ## New data
@@ -131,6 +131,7 @@ The minimap cockpit is composed of three stacked sections:
 - **Footer**: A control row with zoom buttons on the left (zoom in/out/reset) and the zoom percentage on the right.
 
 Additional element:
+
 - **Collapsed Icon**: When collapsed, a small icon appears (default bottom‑right) to restore the cockpit on click/tap.
 
 ## Styling and Theming
@@ -144,8 +145,8 @@ Expose CSS variables and hooks for themes to customize appearance. Example hooks
 - `--minimap-control-bg`
 - `--minimap-control-fg`
 - `--minimap-scale-fg`
- - `--minimap-button-border`
- - `--minimap-button-bg`
+- `--minimap-button-border`
+- `--minimap-button-bg`
 
 Theme examples live under `dashboard/themes/*/flowdash.css` and should include minimap rules.
 
@@ -155,14 +156,14 @@ Theme examples live under `dashboard/themes/*/flowdash.css` and should include m
 - Batch updates with `requestAnimationFrame` and throttle reflows.
 - Offer a simplified node/edge rendering mode for very large graphs.
 - Respect reduced‑motion preferences for hover/transition animations.
- - Persist the user‑collapsed state via localStorage so the minimap remains collapsed/expanded across navigation by default.
+- Persist the user‑collapsed state via localStorage so the minimap remains collapsed/expanded across navigation by default.
 
 ## Accessibility
 
 - All controls are keyboard focusable with clear focus outlines.
 - Provide `aria-label` on icon buttons and descriptive tooltips.
 - Maintain sufficient contrast ratios for controls and overlays.
- - Provide accessible names and roles for the Collapse/Expand control and the collapsed icon button; ensure a clear programmatic relationship between the collapsed icon and the minimap region it expands.
+- Provide accessible names and roles for the Collapse/Expand control and the collapsed icon button; ensure a clear programmatic relationship between the collapsed icon and the minimap region it expands.
 
 ## Migration (from legacy setup)
 

@@ -939,6 +939,7 @@ export class Minimap {
       .on('zoom', (event) => dashboard.zoomMinimap(event));
     this.svg.call(trackDrags(zoom));
     this.zoom = zoom;
+    this.syncZoom(d3.zoomTransform(dashboard.main.svg.node()));
 
     const contentBBox = this.dashboard.getContentBBox();
 
@@ -1222,6 +1223,11 @@ export class Minimap {
     } else {
       this.setCollapsed(isZoomedOutOrFit);
     }
+  }
+
+  /** Gives d3 the view of the dashboard, so that a wheel zoom on the minimap goes on from there. */
+  syncZoom(transform) {
+    this.svg?.property('__zoom', transform);
   }
 
   scheduleUpdate(transform) {
