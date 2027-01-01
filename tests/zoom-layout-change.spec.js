@@ -155,7 +155,7 @@ test('small changes that add up during an animation bring the whole graph into v
     async (steps) => {
       // Slow, so that every change comes before the end
       const { zoomManager } = window.dashboard;
-      zoomManager.zoomToBoundingBox(window.dashboard.getContentBBox(), { duration: 6000 });
+      zoomManager.animateView(6000, window.dashboard.main.zoom.scaleBy, 0.8);
       for (const input of steps) {
         await window.dashboard.setData(input);
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -206,6 +206,76 @@ for (const [name, start] of Object.entries({ background, reset })) {
     }
   }
 }
+
+/** Starts a slow Zoom Reset from close by, and changes the size of the graph at each given moment. */
+const resetWithChanges = (page, changes) =>
+  page.evaluate(async (changes) => {
+    const { dashboard } = window;
+    const { main, zoomManager } = dashboard;
+    const box = dashboard.getContentBBox();
+    let size = 1;
+    dashboard.getContentBBox = () => ({ ...box, height: box.height * size });
+    zoomManager.animateToFit(2000);
+    const start = performance.now();
+    const levels = [];
+    for (let now = 0; now < 2500; now = performance.now() - start) {
+      while (changes.length && changes[0].at <= now) {
+        size = changes.shift().size;
+        zoomManager.handleLayoutChange();
+      }
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      levels.push({ part: (performance.now() - start) / 2000, k: main.transform.k });
+    }
+    return { levels, end: { ...main.transform }, fit: { ...main.fitTransform } };
+  }, changes);
+
+test('a zoom to the whole graph follows a change after changes too small to see', async ({
+  page,
+}) => {
+  await load(page, lane(10));
+  await zoomIn(page);
+  const { end, fit } = await resetWithChanges(page, [
+    ...Array.from({ length: 8 }, (_, i) => ({ at: 100 + i * 50, size: 1 + (i + 1) * 0.0009 })),
+    { at: 800, size: 1.2 },
+  ]);
+  expect(end.k).toBeCloseTo(fit.k, 3);
+  expect(end.y).toBeCloseTo(fit.y, 0);
+});
+
+test('a zoom to the whole graph keeps moving while the graph keeps changing', async ({ page }) => {
+  await load(page, lane(10));
+  await zoomIn(page);
+  const changes = Array.from({ length: 95 }, (_, i) => ({ at: i * 16, size: 1 + i * 0.002 }));
+  const { levels, end, fit } = await resetWithChanges(page, changes);
+  const late = levels.find(({ part }) => part > 0.75);
+  expect(late.k).toBeLessThan(fit.k + (5 - fit.k) / 2);
+  expect(end.k).toBeCloseTo(fit.k, 3);
+});
+
+test('a pan keeps its zoom level when the whole graph is in view and grows', async ({ page }) => {
+  await load(page, lane(10));
+  const before = await view(page);
+  const result = await page.evaluate(async (input) => {
+    const { dashboard } = window;
+    const panned = dashboard.panToBounds({ x: 0, y: 0, width: 1, height: 1 });
+    await dashboard.setData(input);
+    await panned;
+    return { animating: !!dashboard.zoomManager.animation, k: dashboard.main.transform.k };
+  }, lane(12));
+  expect(result.animating).toBe(false);
+  expect(result.k).toBeCloseTo(before.k, 3);
+});
+
+test('Zoom Reset goes on when the minimap was being zoomed', async ({ page }) => {
+  await load(page, lane(10, minimapOn));
+  await page.evaluate(async () => {
+    const { minimap } = window.dashboard;
+    minimap.svg.transition().duration(2000).call(minimap.zoom.scaleBy, 3);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    window.dashboard.zoomReset();
+  });
+  await expectWholeGraph(page);
+});
 
 test('Zoom Reset does not jump when there is a minimap', async ({ page }) => {
   await load(page, lane(10, minimapOn));

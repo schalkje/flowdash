@@ -47,9 +47,8 @@ export class ZoomManager {
     this.lastFitK = 1;
     this._syncing = false;
     /**
-     * The animation of the main view that is under way: when it ends, the transform it goes
-     * to, if that is known, and the content bounds that the last layout change before it was
-     * handled with.
+     * The animation of the main view that is under way: whether it goes to the whole graph,
+     * and the content bounds that the last layout change before it was handled with.
      */
     this.animation = null;
   }
@@ -115,11 +114,7 @@ export class ZoomManager {
     // Returns a Promise that resolves on transition end (animated) or in a
     // microtask (synchronous), so callers like Dashboard.panToBounds can
     // await viewport changes.
-    if (animate) {
-      const ended = this.animateView(duration, this.dashboard.main.zoom.transform, transform);
-      this.animation.target = transform;
-      return ended;
-    }
+    if (animate) return this.animateView(duration, this.dashboard.main.zoom.transform, transform);
     this.dashboard.main.svg.call(this.dashboard.main.zoom.transform, transform);
     return Promise.resolve();
   }
@@ -129,9 +124,11 @@ export class ZoomManager {
    * @returns {Promise<void>} resolves when the animation ends, or something stops it
    */
   animateView(duration, method, ...args) {
+    // An animation of the minimap, as after a double-click on it, would stop this one.
+    this.dashboard.minimap?.svg?.interrupt();
     return new Promise((resolve) => {
       const transition = this.dashboard.main.svg.transition().duration(duration);
-      const animation = { bounds: this.lastContentBounds, endsAt: performance.now() + duration };
+      const animation = { bounds: this.lastContentBounds, toWholeGraph: false };
       this.animation = animation;
       const done = () => {
         if (this.animation === animation) this.animation = null;
@@ -141,6 +138,37 @@ export class ZoomManager {
       transition.on('end', done).on('interrupt', done).on('cancel', done);
       transition.call(method, ...args);
     });
+  }
+
+  /**
+   * Animates the main view to the whole graph, and follows it: when the baseline fit changes,
+   * the same animation goes on from where it is to the new one, and still ends in time.
+   * @returns {Promise<void>} resolves when the animation ends, or something stops it
+   */
+  animateToFit(duration) {
+    const { main } = this.dashboard;
+    const getFit = () => main.fitTransform || d3.zoomIdentity;
+    const ended = this.animateView(duration, (transition) => {
+      transition.call(main.zoom.transform, getFit);
+      const createStep = transition.tween('zoom');
+      transition.tween('zoom', function (...args) {
+        let fit = getFit();
+        let step = createStep.apply(this, args);
+        let start = 0;
+        let previous = 0;
+        return (t) => {
+          if (fit !== getFit()) {
+            fit = getFit();
+            step = createStep.apply(this, args);
+            start = previous;
+          }
+          previous = t;
+          step((t - start) / (1 - start));
+        };
+      });
+    });
+    this.animation.toWholeGraph = true;
+    return ended;
   }
 
   /**
@@ -224,18 +252,10 @@ export class ZoomManager {
     const initialPhase = (this.dashboard?._displayChangeCount || 0) < 3;
     const oldBounds = this.lastContentBounds || this.dashboard.getContentBBox();
     const oldTransform = { ...(this.dashboard.main.transform || { k: 1, x: 0, y: 0 }) };
-    const oldFit = this.dashboard.main.fitTransform;
     const { fitTransform, bounds } = this.recomputeBaselineFit();
 
-    // An animation to the whole graph follows it, and still ends in time.
-    const { target: animationTarget, endsAt } = this.animation || {};
-    if (!isInitial && oldFit && animationTarget && isSameView(animationTarget, oldFit)) {
-      if (!isSameView(oldFit, fitTransform)) {
-        const duration = Math.max(0, endsAt - performance.now());
-        this.applyTransform(fitTransform, { animate: true, duration });
-      }
-      return;
-    }
+    // An animation to the whole graph follows the new baseline by itself.
+    if (!isInitial && this.animation?.toWholeGraph) return;
 
     // Detect significant content size changes (e.g., collapse/expand)
     // During an animation, since the last layout change before it: small changes can add up.
@@ -277,8 +297,7 @@ export class ZoomManager {
   }
 
   zoomReset() {
-    const target = this.dashboard.main.fitTransform || d3.zoomIdentity;
-    this.applyTransform(target, { animate: true, duration: 750 });
+    this.animateToFit(750);
     this.dashboard.main.scale = 1;
   }
 
@@ -311,7 +330,12 @@ export class ZoomManager {
   zoomToBoundingBox(bbox, { animate = true, duration = 500, enforceMinimumTarget = true } = {}) {
     const targetBounds = enforceMinimumTarget ? this.expandToMinimumTarget(bbox) : bbox;
     const { fitTransform } = this.computeFit(targetBounds);
-    this.applyTransform(fitTransform, { animate, duration });
+    const content = animate && this.dashboard.getContentBBox();
+    if (content && isSameView(fitTransform, this.computeFit(content).fitTransform)) {
+      this.animateToFit(duration);
+    } else {
+      this.applyTransform(fitTransform, { animate, duration });
+    }
   }
 }
 
