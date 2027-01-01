@@ -139,6 +139,14 @@ const lane = (count, settings) => ({
   ],
 });
 
+/** Waits for the `render` event that ends the handling of a layout change. */
+const expectLayoutChangeHandled = (page) =>
+  page.evaluate(async () => {
+    const rendered = new Promise((resolve) => window.dashboard.once('render', resolve));
+    window.dashboard.onMainDisplayChange();
+    await rendered;
+  });
+
 async function expectWholeGraph(page) {
   await still(page);
   const fit = await page.evaluate(() => {
@@ -572,6 +580,114 @@ for (const [name, k] of Object.entries({
     const after = await doubleClick(page);
     await expectSameView(page, during);
     expect(after.k).toBeCloseTo(during.k, 3);
+  });
+}
+
+/** Refreshes with the same data, with a layout change at each pause in the loading or just before. */
+const refreshDuringChanges = (page, input, when) =>
+  page.evaluate(
+    async ([input, when]) => {
+      const { dashboard } = window;
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      const pause = dashboard._yieldToMain;
+      const hide = dashboard.hideLoading;
+      const result = { pauses: 0, hiddenDuring: 0, hiddenAfter: 0 };
+      let loading = true;
+      dashboard._yieldToMain = async function (...args) {
+        result.pauses++;
+        if (when === 'at each pause') dashboard.onMainDisplayChange();
+        if (when) await frame();
+        return pause.apply(this, args);
+      };
+      dashboard.hideLoading = function (...args) {
+        result[loading ? 'hiddenDuring' : 'hiddenAfter']++;
+        return hide.apply(this, args);
+      };
+      if (when === 'just before') dashboard.onMainDisplayChange();
+      await dashboard.setData(input);
+      loading = false;
+      await dashboard.afterRender();
+      dashboard._yieldToMain = pause;
+      dashboard.hideLoading = hide;
+      const { k, x, y } = dashboard.main.transform;
+      return { ...result, k, x, y };
+    },
+    [input, when],
+  );
+
+for (const name of [
+  'dwh-1',
+  'dwh-2',
+  'dwh-3',
+  'dwh-4',
+  'dwh-5',
+  'adapter-1',
+  'dwh-tiny',
+  'lane-small',
+]) {
+  for (const from of ['the whole graph', 'close by']) {
+    test(`layout changes do not disturb a refresh: ${name}, from ${from}`, async ({ page }) => {
+      await load(page, demoData(name));
+      const fit = await page.evaluate(() => window.dashboard.main.fitK);
+      const level = from === 'close by' ? 1.5 : fit;
+      await zoomTo(page, level);
+      const expected = await refreshDuringChanges(page, demoData(name));
+      expect(expected.k).toBeCloseTo(level, 3);
+
+      for (const when of ['at each pause', 'just before']) {
+        await zoomTo(page, level);
+        const result = await refreshDuringChanges(page, demoData(name), when);
+        expect(result.pauses).toBeGreaterThan(4);
+        expect.soft(result).toMatchObject({ hiddenDuring: 0, hiddenAfter: 1 });
+        expect(result.k).toBeCloseTo(expected.k, 3);
+        expect(result.x).toBeCloseTo(expected.x, 0);
+        expect(result.y).toBeCloseTo(expected.y, 0);
+      }
+    });
+  }
+}
+
+test('two refreshes at the same time end with the whole graph in the page', async ({ page }) => {
+  await load(page, lane(3));
+  await page.evaluate(
+    async ([first, second]) => {
+      const { dashboard } = window;
+      const refreshes = [dashboard.setData(first)];
+      await new Promise((resolve) => setTimeout(resolve));
+      refreshes.push(dashboard.setData(second));
+      await Promise.all(refreshes);
+      await dashboard.afterRender();
+    },
+    [lane(4), lane(10)],
+  );
+  await expectLayoutChangeHandled(page);
+  await expectWholeGraph(page);
+});
+
+// Without nodes it fails at once, without edges after the nodes are made.
+for (const [name, input] of Object.entries({
+  'at once': {},
+  halfway: { nodes: lane(3).nodes },
+})) {
+  test(`a refresh that fails ${name} does not stop later layout changes`, async ({ page }) => {
+    await load(page);
+    const rejected = await page.evaluate(async (input) => {
+      const { dashboard } = window;
+      dashboard.onMainDisplayChange();
+      const rendered = dashboard.afterRender();
+      const failed = await dashboard.setData(input).then(
+        () => false,
+        () => true,
+      );
+      await rendered;
+      return failed;
+    }, input);
+    expect(rejected).toBe(true);
+    await expectLayoutChangeHandled(page);
+
+    await page.evaluate((input) => window.dashboard.setData(input), lane(10));
+    await expectLayoutChangeHandled(page);
+    await expectWholeGraph(page);
   });
 }
 

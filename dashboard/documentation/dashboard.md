@@ -480,7 +480,9 @@ The `render` event fires:
    `handleDisplayChange` bubbles within a single animation frame produce
    exactly one emit.
 3. Once after each `setData()` re-init (via the internal
-   `onMainDisplayChange` call inside `setData`).
+   `onMainDisplayChange` call inside `setData`). A layout change while
+   `setData()` is still running gives no emit of its own: this one covers it.
+   When `setData()` fails, that layout change is handled after the failure.
 
 The emit fires **after** the internal post-display work
 (`zoomManager.handleLayoutChange`, minimap update, DOM hierarchy

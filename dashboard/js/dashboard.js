@@ -211,6 +211,9 @@ export class Dashboard {
     this.hasPerformedInitialZoomToRoot = false;
     this._displayChangeCount = 0;
     this._suspendDisplayChange = false;
+    // How many setData() calls are replacing the graph, and whether a layout change came meanwhile
+    this._refreshCount = 0;
+    this._displayChangeMissed = false;
     this.zoomManager = new ZoomManager(this);
 
     this._isDestroyed = false;
@@ -734,6 +737,7 @@ export class Dashboard {
 
   async setData(newDashboardData) {
     if (this._warnIfDestroyed('setData')) return;
+    this._refreshCount++;
     await this._untilDestroyed(async () => {
       this._initialLoading = true;
       try {
@@ -744,7 +748,16 @@ export class Dashboard {
       await this._yieldToMain();
 
       await this._setDataContinue(newDashboardData);
-    });
+    }).finally(() => this._endRefresh());
+  }
+
+  /** Lets layout changes through again, also after a refresh that failed halfway. */
+  _endRefresh() {
+    this._refreshCount--;
+    if (this._refreshCount > 0) return;
+    this._suspendDisplayChange = false;
+    if (this._displayChangeMissed) this.onMainDisplayChange();
+    this._displayChangeMissed = false;
   }
 
   async _setDataContinue(newDashboardData) {
@@ -2387,6 +2400,12 @@ export class Dashboard {
       // Double-check suspension inside RAF callback
       if (this._suspendDisplayChange) {
         this._displayChangeScheduled = false;
+        return;
+      }
+      // The old graph is no longer in the page and the new one is not ready: nothing to measure
+      if (this._refreshCount > 0) {
+        this._displayChangeScheduled = false;
+        this._displayChangeMissed = true;
         return;
       }
 
