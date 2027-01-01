@@ -147,6 +147,9 @@ export class ZoomManager {
    */
   animateToFit(duration) {
     const { main } = this.dashboard;
+    // The baseline can be missing before the first layout change, and old after a resize.
+    const content = this.dashboard.getContentBBox();
+    if (content) Object.assign(main, this.computeFit(content));
     const getFit = () => main.fitTransform || d3.zoomIdentity;
     const ended = this.animateView(duration, (transition) => {
       transition.call(main.zoom.transform, getFit);
@@ -236,13 +239,21 @@ export class ZoomManager {
   onMinimapZoom(event) {
     if (this._syncing) return;
     this._syncing = true;
-    this.dashboard.main.transform.k = event.transform.k;
-    this.dashboard.main.transform.x = event.transform.x;
-    this.dashboard.main.transform.y = event.transform.y;
-    this.dashboard.main.container.attr('transform', event.transform);
-    this.dashboard.main.svg.call(this.dashboard.main.zoom.transform, event.transform);
+    // Only the zoom level, around the center of the view: d3 works out the position with the
+    // place of the pointer in the minimap, which has other coordinates than the main view.
+    const { main } = this.dashboard;
+    const { k } = event.transform;
+    const change = k / main.transform.k;
+    const transform = d3.zoomIdentity
+      .translate(main.transform.x * change, main.transform.y * change)
+      .scale(k);
+    main.transform.k = transform.k;
+    main.transform.x = transform.x;
+    main.transform.y = transform.y;
+    main.container.attr('transform', transform);
+    main.svg.call(main.zoom.transform, transform);
     if (this.dashboard.minimap?.active) {
-      this.dashboard.minimap.scheduleUpdate(event.transform);
+      this.dashboard.minimap.scheduleUpdate(transform);
     }
     this._syncing = false;
   }

@@ -108,7 +108,7 @@ Backward compatibility: If a legacy `minimapSelector` is provided, we may ignore
 - **Viewport “Eye”**: Shows which region of the diagram is currently visible.
 - **Drag the Eye**: Dragging the viewport rectangle in the minimap pans the main view.
 - **Click/Drag to Center**: Clicking a location in the minimap recenters the main view.
-- **Zoom on Minimap**: Wheel/gesture zoom on the minimap adjusts the main view’s zoom and center, starting from the zoom level that the main view has.
+- **Zoom on Minimap**: Wheel/gesture zoom on the minimap adjusts the main view’s zoom level, starting from the one that the main view has. The center of the main view stays where it is.
 - **Two‑way Sync**: Main view zoom/pan updates the minimap eye, and minimap interactions update the main view.
 
 ## New data

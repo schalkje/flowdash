@@ -1532,7 +1532,8 @@ export class Dashboard {
 
       this.main.transform = { k: newK, x: newTransform.x, y: newTransform.y };
       this.main.container.attr('transform', newTransform);
-      this.main.svg.call(this.main.zoom.transform, newTransform);
+      // An animation goes on: the center of the view stays, so it needs no other start
+      if (!this.zoomManager.animation) this.main.svg.call(this.main.zoom.transform, newTransform);
 
       this.recomputeBaselineFit();
 
@@ -1568,6 +1569,7 @@ export class Dashboard {
           this.main.width,
           this.main.height,
         ]);
+        this.recomputeBaselineFit();
         if (this._isMinimapReady()) {
           this.minimap.svg.attr('viewBox', [
             -this.main.width / 2,
@@ -1653,7 +1655,8 @@ export class Dashboard {
 
     this.main.transform = { k: newK, x: newTransform.x, y: newTransform.y };
     this.main.container.attr('transform', newTransform);
-    this.main.svg.call(this.main.zoom.transform, newTransform);
+    // An animation goes on: the center of the view stays, so it needs no other start
+    if (!this.zoomManager.animation) this.main.svg.call(this.main.zoom.transform, newTransform);
 
     this.recomputeBaselineFit();
 

@@ -277,6 +277,60 @@ test('Zoom Reset goes on when the minimap was being zoomed', async ({ page }) =>
   await expectWholeGraph(page);
 });
 
+/** Waits for the animation, and compares the view with the size that the graph and the page have now. */
+async function expectFitsNow(page) {
+  await still(page);
+  const { now, fit } = await page.evaluate(() => {
+    const { main, zoomManager } = window.dashboard;
+    const box = window.dashboard.getContentBBox();
+    return { now: { ...main.transform }, fit: zoomManager.computeFit(box).fitTransform };
+  });
+  expect(now.k).toBeCloseTo(fit.k, 3);
+  expect(now.x).toBeCloseTo(fit.x, 0);
+  expect(now.y).toBeCloseTo(fit.y, 0);
+}
+
+const fullscreen = (page) =>
+  page.evaluate(() => document.querySelector('.fullscreen-toggle').click());
+
+for (const [name, start] of Object.entries({ background, reset })) {
+  test(`a zoom just after loading goes to the whole graph: ${name}`, async ({ page }) => {
+    await loadDashboard(page, baselineData());
+    await page.evaluate(`(${start})()`);
+    await expectFitsNow(page);
+  });
+
+  test(`a zoom after leaving fullscreen goes to the whole graph: ${name}`, async ({ page }) => {
+    await load(page);
+    await fullscreen(page);
+    await fullscreen(page);
+    await page.evaluate(`(${start})()`);
+    await expectFitsNow(page);
+  });
+
+  for (const settings of [undefined, minimapOn]) {
+    for (const resize of ['window', 'fullscreen', 'leaving fullscreen']) {
+      const title = `${name}, ${resize}${settings ? ', with a minimap' : ''}`;
+      test(`a resize does not stop a zoom to the whole graph: ${title}`, async ({ page }) => {
+        await load(page, baselineData(settings));
+        if (resize === 'leaving fullscreen') await fullscreen(page);
+        await zoomIn(page);
+        await page.evaluate(
+          `(async () => {
+            (${start})();
+            await new Promise((resolve) => setTimeout(resolve, 150));
+            if (${resize === 'window'}) {
+              document.querySelector('#graph').style.width = '500px';
+              window.dispatchEvent(new Event('resize'));
+            } else document.querySelector('.fullscreen-toggle').click();
+          })()`,
+        );
+        await expectFitsNow(page);
+      });
+    }
+  }
+}
+
 test('Zoom Reset does not jump when there is a minimap', async ({ page }) => {
   await load(page, lane(10, minimapOn));
   await zoomIn(page);
@@ -296,23 +350,29 @@ test('Zoom Reset does not jump when there is a minimap', async ({ page }) => {
   expect(levels.at(-1)).toBeCloseTo(fit, 3);
 });
 
-for (const refreshed of [false, true]) {
-  test(`a wheel on the minimap goes on from the view${refreshed ? ', also after a refresh' : ''}`, async ({
-    page,
-  }) => {
+for (const [title, refreshed, place] of [
+  ['', false, 0.5],
+  [', also after a refresh', true, 0.5],
+  [', away from its center', false, 0.1],
+]) {
+  test(`a wheel on the minimap goes on from the view${title}`, async ({ page }) => {
     await load(page, lane(10, minimapOn));
     await zoomIn(page);
     if (refreshed) await page.evaluate((d) => window.dashboard.setData(d), lane(10, minimapOn));
     await still(page);
+    const before = await view(page);
     // Not with the mouse: for some seconds after a refresh, the loading message covers the graph.
-    await page.evaluate(() => {
+    await page.evaluate((place) => {
       const svg = window.dashboard.minimap.svg.node();
       const { x, y, width, height } = svg.getBoundingClientRect();
-      const at = { clientX: x + width / 2, clientY: y + height / 2 };
+      const at = { clientX: x + width * place, clientY: y + height * place };
       svg.dispatchEvent(new WheelEvent('wheel', { deltaY: 20, bubbles: true, ...at }));
-    });
+    }, place);
     await expect.poll(async () => (await view(page)).k).toBeLessThan(4.99);
-    expect((await view(page)).k).toBeGreaterThan(4);
+    const after = await view(page);
+    expect(after.k).toBeGreaterThan(4);
+    expect(after.x / after.k).toBeCloseTo(before.x / before.k, 1);
+    expect(after.y / after.k).toBeCloseTo(before.y / before.k, 1);
   });
 }
 
