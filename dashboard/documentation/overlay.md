@@ -53,7 +53,7 @@ Error modes / fallbacks:
 ## States & lifecycle
 
 - ensure/create: overlay is lazily created on first show.
-- visible: showing starts dots and timers, records shownAt timestamp.
+- visible: showing starts dots and timers, records shownAt timestamp. Showing it again cancels a hide that is still waiting.
 - stage changes: previous stage recorded with duration; UI updated.
 - hide: enforces `MIN_VISIBLE_MS`, clears timers, finalizes stage history.
 

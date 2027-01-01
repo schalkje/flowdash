@@ -375,6 +375,10 @@ export class LoadingOverlay {
       return;
     }
 
+    // The end of an earlier loading must not hide this one
+    clearTimeout(this.hideTimer);
+    this.hideTimer = null;
+
     const now = Date.now();
     this.shownAt = now;
 

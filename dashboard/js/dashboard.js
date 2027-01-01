@@ -211,6 +211,8 @@ export class Dashboard {
     this.hasPerformedInitialZoomToRoot = false;
     this._displayChangeCount = 0;
     this._suspendDisplayChange = false;
+    // How many setData() calls are under way
+    this._refreshCount = 0;
     this.zoomManager = new ZoomManager(this);
 
     this._isDestroyed = false;
@@ -734,7 +736,8 @@ export class Dashboard {
 
   async setData(newDashboardData) {
     if (this._warnIfDestroyed('setData')) return;
-    await this._untilDestroyed(async () => {
+    this._refreshCount++;
+    const refresh = this._untilDestroyed(async () => {
       this._initialLoading = true;
       try {
         this.showLoading();
@@ -745,6 +748,33 @@ export class Dashboard {
 
       await this._setDataContinue(newDashboardData);
     });
+    try {
+      await refresh;
+      this._refreshCount--;
+    } catch (error) {
+      this._refreshCount--;
+      if (this._refreshCount === 0) {
+        // It can fail while it holds back layout changes, as batch() also does
+        this._suspendDisplayChange = Boolean(this._inBatch);
+        if (this._isInitialized) this._endLoading();
+      }
+      throw error;
+    }
+  }
+
+  /** Hides the loading message, unless a refresh is still under way. */
+  _endLoading() {
+    if (!this._initialLoading || this._refreshCount > 0) return;
+    this._initialLoading = false;
+    this.hideLoading();
+  }
+
+  /** Whether the graph is in the page. It is not while setData() makes a new one, or after that failed. */
+  _isGraphDrawn() {
+    const element = this.main.root?.element?.node();
+    // The first load has no graph yet, and a refresh can fail without giving one
+    if (!element) return !this._isInitialized;
+    return this.main.svg.node().contains(element);
   }
 
   async _setDataContinue(newDashboardData) {
@@ -2389,79 +2419,79 @@ export class Dashboard {
         this._displayChangeScheduled = false;
         return;
       }
+      if (this._isGraphDrawn()) this._handleDisplayChange();
 
-      const isInitialStabilization = this._displayChangeCount === 0;
-      const tLayout = isInitialStabilization ? performance.now() : null;
-
-      this._displayChangeCount = (this._displayChangeCount || 0) + 1;
-      try {
-        this.zoomManager.handleLayoutChange();
-      } catch {}
-
-      if (isInitialStabilization && tLayout) {
-        this.performanceMetrics.phases.layoutStabilization = performance.now() - tLayout;
-      }
-      // Ensure DOM hierarchy is consistent with logical parent/child relationships
-      try {
-        this.enforceDomHierarchy();
-      } catch {}
-
-      // OPTIMIZATION #6: Only update minimap if it's initialized and ready
-      if (this._isMinimapReady()) {
-        try {
-          this.minimap.update();
-          const transform = d3.zoomIdentity
-            .translate(this.main.transform.x, this.main.transform.y)
-            .scale(this.main.transform.k);
-          this.minimap.updateViewport(transform);
-          this.minimap.updateScaleIndicator?.();
-          this.minimap.position();
-        } catch {}
-      }
-
-      // Recompute selection bounding box after layout changes (e.g., collapse/expand)
-      try {
-        if (this.data?.settings?.showBoundingBox) {
-          const nb = this.selection?.neighborhood;
-          let nodesToBox = null;
-          if (nb && Array.isArray(nb.nodes) && nb.nodes.length > 0) {
-            nodesToBox = nb.nodes;
-          } else if (typeof this.getSelectedNodes === 'function') {
-            const sel = this.getSelectedNodes();
-            if (sel && sel.length) nodesToBox = sel;
-          }
-          if (nodesToBox && nodesToBox.length) {
-            const bbox = computeBoundingBox(this, nodesToBox);
-            if (
-              Number.isFinite(bbox.x) &&
-              Number.isFinite(bbox.y) &&
-              Number.isFinite(bbox.width) &&
-              Number.isFinite(bbox.height)
-            ) {
-              this.renderSelectionBoundingBox(bbox);
-              if (nb) nb.boundingBox = bbox;
-            } else {
-              this.clearSelectionBoundingBox?.();
-            }
-          } else {
-            this.clearSelectionBoundingBox?.();
-          }
-        } else {
-          this.clearSelectionBoundingBox?.();
-        }
-      } catch {}
-
-      if (this._initialLoading) {
-        this._initialLoading = false;
-        this.hideLoading();
-      }
-
+      this._endLoading();
       this._displayChangeScheduled = false;
       // Public `render` event (issue #14). Emit AFTER clearing the
       // coalescing flag so re-entrant mutations from handlers schedule
       // their own fresh rAF instead of being swallowed (D10a in design.md).
       this._emit('render');
     });
+  }
+
+  /** Brings the view, the minimap and the selection rectangle in line with the layout. */
+  _handleDisplayChange() {
+    const isInitialStabilization = this._displayChangeCount === 0;
+    const tLayout = isInitialStabilization ? performance.now() : null;
+
+    this._displayChangeCount = (this._displayChangeCount || 0) + 1;
+    try {
+      this.zoomManager.handleLayoutChange();
+    } catch {}
+
+    if (isInitialStabilization && tLayout) {
+      this.performanceMetrics.phases.layoutStabilization = performance.now() - tLayout;
+    }
+    // Ensure DOM hierarchy is consistent with logical parent/child relationships
+    try {
+      this.enforceDomHierarchy();
+    } catch {}
+
+    // OPTIMIZATION #6: Only update minimap if it's initialized and ready
+    if (this._isMinimapReady()) {
+      try {
+        this.minimap.update();
+        const transform = d3.zoomIdentity
+          .translate(this.main.transform.x, this.main.transform.y)
+          .scale(this.main.transform.k);
+        this.minimap.updateViewport(transform);
+        this.minimap.updateScaleIndicator?.();
+        this.minimap.position();
+      } catch {}
+    }
+
+    // Recompute selection bounding box after layout changes (e.g., collapse/expand)
+    try {
+      if (this.data?.settings?.showBoundingBox) {
+        const nb = this.selection?.neighborhood;
+        let nodesToBox = null;
+        if (nb && Array.isArray(nb.nodes) && nb.nodes.length > 0) {
+          nodesToBox = nb.nodes;
+        } else if (typeof this.getSelectedNodes === 'function') {
+          const sel = this.getSelectedNodes();
+          if (sel && sel.length) nodesToBox = sel;
+        }
+        if (nodesToBox && nodesToBox.length) {
+          const bbox = computeBoundingBox(this, nodesToBox);
+          if (
+            Number.isFinite(bbox.x) &&
+            Number.isFinite(bbox.y) &&
+            Number.isFinite(bbox.width) &&
+            Number.isFinite(bbox.height)
+          ) {
+            this.renderSelectionBoundingBox(bbox);
+            if (nb) nb.boundingBox = bbox;
+          } else {
+            this.clearSelectionBoundingBox?.();
+          }
+        } else {
+          this.clearSelectionBoundingBox?.();
+        }
+      } else {
+        this.clearSelectionBoundingBox?.();
+      }
+    } catch {}
   }
 
   enforceDomHierarchy() {
