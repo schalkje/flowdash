@@ -94,10 +94,13 @@ export class ZoomManager {
     return (loading && this.lastContentBounds) || this.dashboard.getContentBBox();
   }
 
-  /** The box of the outermost node, which can differ from the size of the graph. While loading, the last one. */
+  /**
+   * The box of the outermost node, which can differ from the size of the graph. While new data
+   * loads, or the node is not in the page, it is the last one.
+   */
   getRootBounds() {
     const loading = this.dashboard._initialLoading;
-    return (loading && this.lastRootBounds) || this.dashboard.getRootBBox();
+    return (loading && this.lastRootBounds) || this.dashboard.getRootBBox() || this.lastRootBounds;
   }
 
   recomputeBaselineFit(bounds = this.getGraphBounds(), rootBounds = this.getRootBounds()) {
@@ -105,7 +108,7 @@ export class ZoomManager {
     this.dashboard.main.fitK = fitK;
     this.dashboard.main.fitTransform = fitTransform;
     this.lastContentBounds = bounds;
-    this.lastRootBounds = rootBounds;
+    this.lastRootBounds = rootBounds || this.lastRootBounds;
     this.lastFitK = fitK;
     this.dashboard.minimap.updateScaleIndicator?.();
     return { fitK, fitTransform, bounds };
@@ -200,10 +203,10 @@ export class ZoomManager {
 
   /**
    * Animates the main view to the outermost node, and follows it like animateToFit().
-   * @param {number} duration
-   * @param {number} k the zoom level at which a small node gets its minimum size
+   * A small node gets its minimum size at the zoom level that the animation starts from.
    */
-  animateToRoot(duration, k = this.dashboard.main.transform.k) {
+  animateToRoot(duration) {
+    const { k } = this.dashboard.main.transform;
     return this.animateToFit(duration, () => {
       const bbox = this.lastRootBounds;
       if (!bbox) return this.dashboard.main.fitTransform;

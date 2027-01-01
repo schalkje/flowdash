@@ -603,3 +603,62 @@ test('a second double-click uses the size that the graph has now', async ({ page
   await doubleClick(page);
   await expectSameView(page, second);
 });
+
+test('a second double-click fits a graph that became small after one from far away', async ({
+  page,
+}) => {
+  await load(page, demoData('dwh-2'));
+  const whole = await doubleClick(page);
+  await page.evaluate(() => {
+    const { svg, zoom } = window.dashboard.main;
+    window.dashboard.deselectAll();
+    svg.call(zoom.transform, window.d3.zoomIdentity.scale(0.1));
+  });
+  await page.evaluate(background);
+  await still(page);
+  await page.evaluate(() => {
+    const element = window.dashboard.main.root.element.node();
+    const { x, y, width, height } = element.getBBox();
+    element.getBBox = () => ({
+      x: x + width / 4,
+      y: y + height / 4,
+      width: width / 2,
+      height: height / 2,
+    });
+    window.dashboard.onMainDisplayChange();
+  });
+  await still(page);
+  await page.evaluate(background);
+  await still(page);
+  expect((await view(page)).k).toBeGreaterThan(whole.k * 1.9);
+});
+
+test('a double-click does not zoom in on nothing while the graph is replaced', async ({ page }) => {
+  await load(page, demoData('dwh-2'));
+  const expected = await doubleClick(page);
+  await zoomIn(page);
+  const highest = await page.evaluate(async (input) => {
+    const { dashboard } = window;
+    // A frame at each pause in the loading, so that a layout change also comes without a graph
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    const pause = dashboard._yieldToMain;
+    let highest = 0;
+    let withoutGraph = false;
+    dashboard._yieldToMain = async function (...args) {
+      dashboard.onMainDisplayChange();
+      withoutGraph ||= !dashboard.main.root.element.node().isConnected;
+      await frame();
+      await frame();
+      highest = Math.max(highest, dashboard.main.transform.k);
+      return pause.apply(this, args);
+    };
+    document.querySelector('#graph').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await frame();
+    await dashboard.setData(input);
+    dashboard._yieldToMain = pause;
+    return withoutGraph && highest;
+  }, demoData('dwh-2'));
+  expect(highest).toBeGreaterThan(0);
+  expect(highest).toBeLessThan(5.01);
+  await expectSameView(page, expected);
+});

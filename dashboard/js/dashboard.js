@@ -197,7 +197,7 @@ export class Dashboard {
     this.selection = {
       nodes: [],
       edges: [],
-      neighborhood: null, // { nodes, edges, boundingBox, k }
+      neighborhood: null, // { nodes, edges, boundingBox }
     };
 
     // Loading overlay instance (per-dashboard)
@@ -719,11 +719,12 @@ export class Dashboard {
     };
   }
 
-  /** The box of the outermost node in the page, or null when it is not drawn. */
+  /** The box of the outermost node in the page, or null when it is not in the page. */
   getRootBBox() {
     const { root } = this.main;
-    const bbox = root && computeBoundingBox(this, [root]);
-    return bbox && Object.values(bbox).every(Number.isFinite) ? bbox : null;
+    if (!root?.element?.node()?.isConnected) return null;
+    const bbox = computeBoundingBox(this, [root]);
+    return Object.values(bbox).every(Number.isFinite) ? bbox : null;
   }
 
   recomputeBaselineFit() {
@@ -3079,7 +3080,6 @@ export class Dashboard {
       nodes: neighbors.nodes,
       edges: neighbors.edges,
       boundingBox,
-      k: this.main.transform.k,
     };
     this.selection.neighborhood = neighborhood;
 
@@ -3137,8 +3137,7 @@ export class Dashboard {
       const bbox = this.computeSaneNodeBoundingBox(node);
       this.deselectAll();
       node.selected = true;
-      const { k } = this.main.transform;
-      const neighborhood = { nodes: [node], edges: [], boundingBox: bbox, k };
+      const neighborhood = { nodes: [node], edges: [], boundingBox: bbox };
       this.selection.neighborhood = neighborhood;
       this.renderSelectionBoundingBox(bbox);
       this.zoomToNeighborhood(neighborhood);
@@ -3151,9 +3150,9 @@ export class Dashboard {
    * Zooms to the box of a neighborhood. With only the outermost node in it, as after a
    * double-click on the background, the zoom follows that node when the graph changes.
    */
-  zoomToNeighborhood({ nodes, boundingBox, k }) {
+  zoomToNeighborhood({ nodes, boundingBox }) {
     if (nodes.length && nodes.every((node) => node === this.main.root)) {
-      this.zoomManager.animateToRoot(500, k);
+      this.zoomManager.animateToRoot(500);
     } else {
       this.zoomToBoundingBox(boundingBox);
     }
