@@ -772,7 +772,9 @@ export class Dashboard {
   /** Whether the graph is in the page. It is not while setData() makes a new one, or after that failed. */
   _isGraphDrawn() {
     const element = this.main.root?.element?.node();
-    return !element || this.main.svg.node().contains(element);
+    // The first load has no graph yet, and a refresh can fail without giving one
+    if (!element) return !this._isInitialized;
+    return this.main.svg.node().contains(element);
   }
 
   async _setDataContinue(newDashboardData) {

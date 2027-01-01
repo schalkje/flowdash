@@ -683,10 +683,11 @@ test('a refresh that fails does not end a batch', async ({ page }) => {
   expect(renders).toBeGreaterThan(0);
 });
 
-// Without nodes it fails at once, without edges after the nodes are made.
+// Without nodes it fails at once, without edges after the nodes are made. An unknown type gives no node.
 for (const [name, input] of Object.entries({
   'at once': {},
   halfway: { nodes: lane(3).nodes },
+  'on a node type': { nodes: [{ id: 'a', label: 'a', type: 'unknown' }], edges: [] },
 })) {
   test(`a refresh that fails ${name} does not stop later layout changes`, async ({ page }) => {
     await load(page);
