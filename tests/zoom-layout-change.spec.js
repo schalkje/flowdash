@@ -17,8 +17,8 @@ const zoomIn = (page) =>
   });
 
 /** Loads a dashboard that is past its first layout changes, where the view always goes to the whole graph. */
-async function load(page) {
-  await loadDashboard(page, baselineData());
+async function load(page, input = baselineData()) {
+  await loadDashboard(page, input);
   await page.evaluate(async () => {
     const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
     for (let i = 0; i < 4; i++) {
@@ -59,9 +59,12 @@ for (const [name, start] of Object.entries({ background, node, zoomButton, pan }
 
       await page.evaluate(() => window.dashboard.deselectAll());
       await zoomIn(page);
-      await page.evaluate(start);
-      await page.evaluate((ms) => new Promise((resolve) => setTimeout(resolve, ms)), delay);
-      await page.evaluate(() => window.dashboard.onMainDisplayChange());
+      // In one call, so that the change always comes during the animation.
+      await page.evaluate(`(async () => {
+        (${start})();
+        await new Promise((resolve) => setTimeout(resolve, ${delay}));
+        window.dashboard.onMainDisplayChange();
+      })()`);
       await expectSameView(page, expected);
     });
   }
@@ -90,8 +93,8 @@ test('a refresh with equal data does not stop a zoom that is under way', async (
   const expected = await view(page);
 
   await zoomIn(page);
-  await page.evaluate(background);
   await page.evaluate(async (input) => {
+    document.querySelector('#graph').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     await new Promise((resolve) => setTimeout(resolve, 100));
     await window.dashboard.setData(input);
   }, baselineData());
@@ -102,18 +105,67 @@ test('data of another size during an animation brings the whole graph into view'
   page,
 }) => {
   await load(page);
-  await page.evaluate(node);
   const input = baselineData();
   input.nodes[0].children.length = 1;
-  await page.evaluate((d) => window.dashboard.setData(d), input);
+  await page.evaluate(async (d) => {
+    window.dashboard.zoomToNodeById('leaf-a1');
+    await window.dashboard.setData(d);
+  }, input);
+  await expectWholeGraph(page);
+});
+
+/** One lane with this many nodes. */
+const lane = (count, settings) => ({
+  ...baselineData(settings),
+  nodes: [
+    {
+      id: 'lane',
+      label: 'lane',
+      type: 'lane',
+      children: Array.from({ length: count }, (_, i) => ({
+        id: `n${i}`,
+        label: `n${i}`,
+        type: 'rect',
+      })),
+    },
+  ],
+});
+
+async function expectWholeGraph(page) {
   await settled(page);
-  const [now, fit] = await page.evaluate(() => {
-    const { transform, fitTransform } = window.dashboard.main;
-    return [transform, fitTransform].map(({ k, x, y }) => ({ k, x, y }));
+  const fit = await page.evaluate(() => {
+    const { k, x, y } = window.dashboard.zoomManager.recomputeBaselineFit().fitTransform;
+    return { k, x, y };
   });
-  expect(now.k).toBeCloseTo(fit.k, 3);
-  expect(now.x).toBeCloseTo(fit.x, 0);
-  expect(now.y).toBeCloseTo(fit.y, 0);
+  await expectSameView(page, fit);
+}
+
+test('small changes that add up during an animation bring the whole graph into view', async ({
+  page,
+}) => {
+  await load(page, lane(6));
+  await page.evaluate(
+    async (steps) => {
+      // Slow, so that every change comes before the end
+      const { zoomManager } = window.dashboard;
+      zoomManager.zoomToBoundingBox(window.dashboard.getContentBBox(), { duration: 6000 });
+      for (const input of steps) {
+        await window.dashboard.setData(input);
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      }
+    },
+    [7, 8, 9].map((count) => lane(count)),
+  );
+  await expectWholeGraph(page);
+});
+
+test('a small change during the first zoom after loading brings the whole graph into view', async ({
+  page,
+}) => {
+  await loadDashboard(page, lane(10, { zoomToRoot: true }));
+  await page.waitForFunction(() => window.dashboard.zoomManager.animation);
+  await page.evaluate((d) => window.dashboard.setData(d), lane(12, { zoomToRoot: true }));
+  await expectWholeGraph(page);
 });
 
 test('without an animation, a layout change keeps the zoom level and centres the graph', async ({
