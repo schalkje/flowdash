@@ -664,6 +664,25 @@ test('two refreshes at the same time end with the whole graph in the page', asyn
   await expectWholeGraph(page);
 });
 
+test('a refresh that fails does not end a batch', async ({ page }) => {
+  await load(page);
+  const renders = await page.evaluate(async () => {
+    const { dashboard } = window;
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    let renders = 0;
+    dashboard.on('render', () => renders++);
+    await dashboard.batch(async () => {
+      await dashboard.setData({}).catch(() => {});
+      dashboard.onMainDisplayChange();
+      await frame();
+      await frame();
+      if (renders) throw new Error('the batch did not hold back a layout change');
+    });
+    return renders;
+  });
+  expect(renders).toBeGreaterThan(0);
+});
+
 // Without nodes it fails at once, without edges after the nodes are made.
 for (const [name, input] of Object.entries({
   'at once': {},
@@ -674,13 +693,10 @@ for (const [name, input] of Object.entries({
     const rejected = await page.evaluate(async (input) => {
       const { dashboard } = window;
       dashboard.onMainDisplayChange();
-      const rendered = dashboard.afterRender();
-      const failed = await dashboard.setData(input).then(
+      return dashboard.setData(input).then(
         () => false,
         () => true,
       );
-      await rendered;
-      return failed;
     }, input);
     expect(rejected).toBe(true);
     await expectLayoutChangeHandled(page);
