@@ -1,32 +1,39 @@
 ### Automatic Zoom and Minimap Behavior
 
 Scope
+
 - This document is an implementation-ready spec for zooming and positioning in Flowdash. It defines contracts, algorithms, defaults, and acceptance criteria so the zoom/minimap system can be reimplemented or refactored safely.
 
 Goals
+
 - Maintain a stable user experience (preserve perceived zoom when possible).
 - Recompute fit baselines when layout changes so scale indicators and reset behave correctly.
 - Keep the minimap synchronized with the main viewport at all times.
 
 ### Definitions
+
 - **Transform (k, x, y)**: Current main zoom scale `k` and translation `(x, y)` applied to `dashboard.main.container` via the zoom behavior.
 - **Baseline fit (fitK, fitTransform)**: Scale and transform to fit all current content bounds, used by the minimap scale indicator and zoom reset. By definition, this baseline corresponds to 100% zoom.
 - **Content bounds**: Bounding box of all visible nodes in the main container. Edges (including their labels) are ignored for the first-pass bounds used for baseline fit, zoom, and positioning.
 - **Minimum target bbox (optional)**: A minimum on-screen size clamp used only for zoom-to-target actions to avoid over-zooming tiny nodes. Default: 24×24 px. Set to 0 to disable.
 
 ### Zoom scale k (what it means)
+
 - `k` is the scale factor applied by the zoom transform. Screen coordinates are computed as `screen = k * world + translation`.
 - `fitK` is the scale that makes current content bounds exactly fit the viewport: `fitK = min(viewportWidth / contentWidth, viewportHeight / contentHeight)`.
 - 100% zoom is defined as `k === fitK`. Zooming in increases `k` (> fitK), zooming out decreases `k` (< fitK).
 - Layout-only changes preserve `k` and adjust translation so the visible region stays stable.
 
 ### Architecture and contracts
+
 - Core components: base nodes (`nodeBase.js`, `nodeBaseContainer.js`), zoom behavior (applies `(k,x,y)`), minimap (content clone/simplification + eye/indicator), and the zone system for container interiors.
 - Inputs: node tree, node states (collapsed/expanded), viewport size, settings.
 - Outputs: per-node sizes from `getSize()`, overall content bounds, `(fitK, fitTransform)`, current `transform`.
 
 Node model and sizing contract
+
 ### Participating files and responsibilities
+
 - `dashboard/js/dashboard.js`: Orchestrates layout/zoom lifecycle, initializes zoom behavior, computes baseline fit, applies transforms, and coordinates minimap sync. Hosts selection and bbox helpers.
 - `dashboard/js/minimap.js`: Renders minimap content, viewport eye, and scale indicator; debounced updates; cockpit UI.
 - `dashboard/js/nodeBase.js`: Base node behavior; selection, visibility, and `getSize()` contract for leaf nodes.
@@ -51,33 +58,46 @@ Node model and sizing contract
 - Collapsed size source of truth: Collapsed width/height is computed in code (see `BaseContainerNode.collapse()` and header/zone metrics), not from static CSS. However, CSS (e.g., font-size) affects measured header text/control sizes which feed into these computed values.
 
 ### Layout and build process (depth-first)
+
 When building or updating the dashboard layout, perform a depth-first sizing pass, then compute fit/zoom baselines:
-1) Depth-first sizing
-  - Compute sizes for leaf nodes first using `nodeBase.getSize()` (data defaults + measured DOM if available).
-  - For containers, use `nodeBaseContainer.getSize()` to aggregate children (plus container chrome such as headers, paddings, gutters, lane/column metrics) and to return the correct collapsed/expanded size.
-  - Propagate sizes upward until the root node’s size is determined.
-2) Compute content bounds
-  - From all visible nodes, compute the overall `content bounds`. Use base `getSize()` outputs; ignore edges entirely in this pass.
-3) Compute baseline fit
-  - From viewport size and content bounds, compute `(fitK, fitTransform)` so the entire flow fits exactly inside the dashboard viewport (either the left/right sides touch or top/bottom touch, without cropping). This baseline is 100% zoom.
-4) Initialize or preserve transform
-  - On initial load, always set transform to `fitTransform` (100%). On subsequent structural changes, keep `k` constant per R1 and only adjust translation to keep the view stable.
+
+1. Depth-first sizing
+
+- Compute sizes for leaf nodes first using `nodeBase.getSize()` (data defaults + measured DOM if available).
+- For containers, use `nodeBaseContainer.getSize()` to aggregate children (plus container chrome such as headers, paddings, gutters, lane/column metrics) and to return the correct collapsed/expanded size.
+- Propagate sizes upward until the root node’s size is determined.
+
+2. Compute content bounds
+
+- From all visible nodes, compute the overall `content bounds`. Use base `getSize()` outputs; ignore edges entirely in this pass.
+
+3. Compute baseline fit
+
+- From viewport size and content bounds, compute `(fitK, fitTransform)` so the entire flow fits exactly inside the dashboard viewport (either the left/right sides touch or top/bottom touch, without cropping). This baseline is 100% zoom.
+
+4. Initialize or preserve transform
+
+- On initial load, always set transform to `fitTransform` (100%). On subsequent structural changes, keep `k` constant per R1 and only adjust translation to keep the view stable.
 
 Optional follow-up pass (visual polish only)
+
 - Optionally expand the minimap’s content mask to include edge geometry/labels if they extend beyond node boxes. This does not change `(fitK, fitTransform)`.
 
 ### Core invariants and rules
+
 - **R1. Preserve current scale on layout-only changes**: When layout changes (collapse/expand, status-driven changes, window resize), keep `transform.k` constant where feasible and re-center translation so the visible world region remains stable.
 - **R2. Recompute baseline fit after content changes**: After any change that affects content bounds (collapse/expand, status cascade, node additions/removals, resize), recompute `fitK`/`fitTransform` from current content bounds so the minimap scale indicator and Zoom Reset reflect the new baseline. The scale indicator shows `percent = (transform.k / fitK) * 100` and Zoom Reset returns to 100%.
 - **R3. Minimap stays in lockstep**: Any change to main transform or content bounds must schedule a minimap update: refresh content, update viewBox/masks, update eye viewport, update scale indicator, and re-position cockpit.
 - **R4. Avoid recursive updates**: Sync flags prevent main↔minimap feedback loops; minimap uses debounced viewport updates.
 - **R5. Do not auto-change user zoom intent**: Never change `k` due to a collapse/expand unless the user explicitly invoked a zoom action (Zoom In/Out/Reset/Zoom to Node/Bounding Box). Exception: if the user is currently at 100% (i.e., `approximatelyEqual(k, oldFitK)`), snap to the new baseline (`k := newFitK`) so the user remains at 100% after the baseline shifts.
-Epsilon for equality checks
+  Epsilon for equality checks
 - Use a small epsilon when comparing `k` to `fitK` to account for float/animation noise, e.g., `approximatelyEqual(a,b) := |a-b| <= max(1e-6, 0.005 * b)` (≈0.5%).
 - **R6. Fit-to-target actions animate via zoom behavior**: Actions that intentionally change zoom (zoom reset, zoom to node, zoom to bbox) must call the zoom behavior so the main and minimap remain synchronized.
 - **R7. Ignore edges for baseline fit and transform**: Edges (and edge labels) must not influence content bounds or `fitK/fitTransform`. Edge visibility toggles (e.g., density-based) update visuals/minimap but never change the baseline fit.
+- **R8. A layout change does not stop an animation**: While an animated zoom or pan is under way, a layout change recomputes the baseline (R2) but leaves the view alone, so the animation ends where it was going. The view goes to the whole graph at once when the content width or height differs by more than 30% from what it was at the last layout change before the animation, or differs at all during the first two layout changes of a dashboard. A wheel or drag by the user still stops the animation.
 
 ### Scale model and “100%” definition
+
 - 100% zoom is defined as the current `Baseline fit`. At 100%, `transform.k === fitK` and the full content just fits the viewport.
 - The minimap scale indicator and any UI badges display `round((k / fitK) * 100)%`.
 - Initial load starts at 100% (fit). Zoom Reset always returns to 100% of the current baseline. When content changes, the baseline (and therefore what 100% means) may change; we preserve absolute `k` per R1 and update the indicator accordingly.
@@ -134,15 +154,18 @@ Epsilon for equality checks
 - **N2. Double-click inside active neighborhood bbox**: Zoom to that bbox (R6). Minimap updates eye and indicator.
 
 ### Minimap Visibility
+
 - **M1. Hover mode auto-hide**: When not pinned, collapse cockpit when zoomed out to fit-or-below threshold; show cockpit when zoomed in. Keep visible while interacting/hovering.
 - **M2. Pinned mode**: Always visible; still updates scale indicator and viewport.
 
 ### Edge cases
+
 - **E1. Collapsed nodes without DOM bbox**: Use `nodeBaseContainer.getSize()` or fallback node data width/height for minimap rectangles and content bounds calculations. Collapsed height/width are supplied by the node and must respect minimums.
 - **E2. Extremely small targets**: When zooming to a tiny node, you may expand the target to the configured Minimum target bbox to avoid over-zooming; set to 0 to disable if not needed.
 - **E3. Duplicate cockpit elements**: Detect and remove duplicates; re-initialize minimap safely on data reloads.
 
 ### Edges and visual density
+
 - Inner edges may be hidden when density is high (in the main view and/or minimap) to reduce clutter. This is a visual policy and does not affect layout, content bounds, or baseline fit.
 - Recommended triggers:
   - Zoom-level threshold: hide inner edges when `k / fitK < 0.4` (i.e., below 40% of baseline size).
@@ -151,6 +174,7 @@ Epsilon for equality checks
 - When edge visibility changes, call `dashboard.onMainDisplayChange()` to refresh the minimap; no baseline recompute is necessary.
 
 ### Implementation hooks
+
 - After any expand/collapse or status-induced visibility change, call:
   - `dashboard.recomputeBaselineFit()`
   - `dashboard.onMainDisplayChange()` (schedules minimap update) or ensure equivalent update path is invoked.
@@ -159,6 +183,7 @@ Epsilon for equality checks
   - `zoomToNode(node)` / `zoomToBoundingBox(bbox)`
 
 ### Practical contract (inputs/outputs)
+
 - Inputs: node tree, node states (collapsed/expanded), viewport size.
 - Outputs: per-node sizes from `getSize()`, overall content bounds, `(fitK, fitTransform)`, current `transform`.
 - Success criteria: content fully fits at 100%; minimap reflects viewport; zoom reset returns to 100%; no jumps in perceived scale on layout-only changes.
@@ -166,6 +191,7 @@ Epsilon for equality checks
 ### Algorithms (pseudocode)
 
 Depth-first sizing
+
 ```
 function depth_first_sizing(root):
   for node in postorder(root):
@@ -181,6 +207,7 @@ function depth_first_sizing(root):
 ```
 
 Compute baseline fit
+
 ```
 function compute_fit(contentBounds, viewport):
   contentW = contentBounds.width; contentH = contentBounds.height
@@ -192,6 +219,7 @@ function compute_fit(contentBounds, viewport):
 ```
 
 Apply layout-only change (preserve k)
+
 ```
 function preserve_k_and_recentre(oldTransform, oldBounds, newBounds, viewport):
   k = oldTransform.k
@@ -203,6 +231,7 @@ function preserve_k_and_recentre(oldTransform, oldBounds, newBounds, viewport):
 ```
 
 Zoom to target bbox (with minimum target bbox)
+
 ```
 function zoom_to_bbox(targetBounds, viewport, minBBoxPx = {w:24,h:24}):
   if minBBoxPx and (minBBoxPx.w > 0 and minBBoxPx.h > 0):
@@ -214,6 +243,7 @@ function zoom_to_bbox(targetBounds, viewport, minBBoxPx = {w:24,h:24}):
 ```
 
 Handle window resize
+
 ```
 function on_resize(oldTransform, bounds, newViewport):
   // keep k; adjust translation to keep the same world center in view
@@ -224,6 +254,7 @@ function on_resize(oldTransform, bounds, newViewport):
 ```
 
 Incremental recompute (layout-specific impacted region)
+
 ```
 function request_layout_change(changedNode, layoutEngine, themeVersion):
   // 1) Determine impacted region based on layout specifics (lanes/columns/zones)
@@ -269,12 +300,14 @@ function request_layout_change(changedNode, layoutEngine, themeVersion):
 ```
 
 Cache invalidation
+
 - Long-lived caches are allowed for sizes and bounds. Invalidate by:
   - Marking nodes dirty when data/state changes or when included in the impacted region.
   - Bumping a `themeVersion` token (font-size/theme swap) to force remeasure on next update.
   - Explicit reset on viewport DPI/zoom changes (if applicable).
 
 ### Configuration defaults
+
 - Minimum target bbox (zoom-to-target): 24×24 px (set to 0 to disable)
 - Edge visibility thresholds:
   - Hide when `k / fitK < 0.4`
@@ -283,6 +316,7 @@ Cache invalidation
 - Minimap: debounced viewport updates; update on any transform or content-bounds change
 
 ### Acceptance criteria (tests/invariants)
+
 - Initial load sets `transform = fitTransform` (100%); minimap reflects this immediately.
 - On collapse/expand, if the user was at 100% before the change, the view remains at 100% after (snap to new baseline). Otherwise `k` stays constant; view recenters smoothly; minimap updates once.
 - Zoom Reset returns to the latest computed baseline fit after any structural change.
@@ -293,6 +327,7 @@ Cache invalidation
 ## Visual examples (SVG)
 
 ### Content bounds ignore edges (baseline fit)
+
 <svg width="560" height="260" viewBox="0 0 560 260" xmlns="http://www.w3.org/2000/svg">
   <defs>
     <style>
@@ -324,6 +359,7 @@ Cache invalidation
 </svg>
 
 ### Baseline fit and 100% zoom
+
 <svg width="560" height="260" viewBox="0 0 560 260" xmlns="http://www.w3.org/2000/svg">
   <defs>
     <style>
@@ -346,6 +382,7 @@ Cache invalidation
 </svg>
 
 ### Minimum target bbox (24×24) for zoom-to-target
+
 <svg width="560" height="200" viewBox="0 0 560 200" xmlns="http://www.w3.org/2000/svg">
   <defs>
     <style>
@@ -377,6 +414,7 @@ flowchart TD
 ```
 
 ### Collapse/expand update and minimap sync
+
 ```mermaid
 sequenceDiagram
   participant U as User
@@ -392,6 +430,7 @@ sequenceDiagram
 ```
 
 ### Expected UX Outcomes
+
 - Collapsing or expanding does not zoom the user in/out; the perceived scale remains constant.
 - Zoom Reset always returns to a fit that reflects the current content after structural changes.
 - The minimap consistently mirrors the main view and indicates scale relative to the current baseline.

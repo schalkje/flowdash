@@ -1,5 +1,10 @@
 import { ConfigManager } from './configManager.js';
 
+/** Whether the width or height differs by more than `share` of what it was. */
+const sizeDiffers = (before, after, share) =>
+  Math.abs(after.width - before.width) > before.width * share ||
+  Math.abs(after.height - before.height) > before.height * share;
+
 /** Per element, what d3 set on the window at its last drag, to see the button released. */
 const dragHandlers = new WeakMap();
 
@@ -37,6 +42,11 @@ export class ZoomManager {
     this.lastContentBounds = null;
     this.lastFitK = 1;
     this._syncing = false;
+    /**
+     * The animation of the main view that is under way, with the content bounds that the
+     * last layout change before it was handled with.
+     */
+    this.animation = null;
   }
 
   get zoomSettings() {
@@ -100,24 +110,28 @@ export class ZoomManager {
     // Returns a Promise that resolves on transition end (animated) or in a
     // microtask (synchronous), so callers like Dashboard.panToBounds can
     // await viewport changes.
-    if (animate) {
-      return new Promise((resolve) => {
-        const transition = this.dashboard.main.svg
-          .transition()
-          .duration(duration)
-          .call(this.dashboard.main.zoom.transform, transform);
-        let resolved = false;
-        const done = () => {
-          if (resolved) return;
-          resolved = true;
-          resolve();
-        };
-        // d3 sends 'cancel' instead of 'interrupt' when the animation had not started yet
-        transition.on('end', done).on('interrupt', done).on('cancel', done);
-      });
-    }
+    if (animate) return this.animateView(duration, this.dashboard.main.zoom.transform, transform);
     this.dashboard.main.svg.call(this.dashboard.main.zoom.transform, transform);
     return Promise.resolve();
+  }
+
+  /**
+   * Animates the main view with a method of d3's zoom behavior, such as `scaleBy`.
+   * @returns {Promise<void>} resolves when the animation ends, or something stops it
+   */
+  animateView(duration, method, ...args) {
+    return new Promise((resolve) => {
+      const transition = this.dashboard.main.svg.transition().duration(duration);
+      const animation = { bounds: this.lastContentBounds };
+      this.animation = animation;
+      const done = () => {
+        if (this.animation === animation) this.animation = null;
+        resolve();
+      };
+      // d3 sends 'cancel' instead of 'interrupt' when the animation had not started yet
+      transition.on('end', done).on('interrupt', done).on('cancel', done);
+      transition.call(method, ...args);
+    });
   }
 
   /**
@@ -203,11 +217,15 @@ export class ZoomManager {
     const { fitK, fitTransform, bounds } = this.recomputeBaselineFit();
 
     // Detect significant content size changes (e.g., collapse/expand)
-    const boundsChanged =
-      oldBounds &&
-      bounds &&
-      (Math.abs(bounds.width - oldBounds.width) > oldBounds.width * 0.3 ||
-        Math.abs(bounds.height - oldBounds.height) > oldBounds.height * 0.3);
+    // During an animation, since the last layout change before it: small changes can add up.
+    const comparedBounds = this.animation?.bounds || oldBounds;
+    const boundsChanged = comparedBounds && bounds && sizeDiffers(comparedBounds, bounds, 0.3);
+
+    // Setting the view would stop an animation halfway. It may go on, unless the view has to
+    // go to the whole graph: after a large change, or any change while loading.
+    if (this.animation && !isInitial && !boundsChanged) {
+      if (!initialPhase || !sizeDiffers(comparedBounds, bounds, 0.001)) return;
+    }
 
     let target;
     if (isInitial || initialPhase) {
@@ -254,12 +272,12 @@ export class ZoomManager {
   }
 
   zoomIn() {
-    this.dashboard.main.svg.transition().duration(750).call(this.dashboard.main.zoom.scaleBy, 1.2);
+    this.animateView(750, this.dashboard.main.zoom.scaleBy, 1.2);
     this.dashboard.main.scale = (this.dashboard.main.scale || 1) * 1.2;
   }
 
   zoomOut() {
-    this.dashboard.main.svg.transition().duration(750).call(this.dashboard.main.zoom.scaleBy, 0.8);
+    this.animateView(750, this.dashboard.main.zoom.scaleBy, 0.8);
     this.dashboard.main.scale = (this.dashboard.main.scale || 1) * 0.8;
   }
 
