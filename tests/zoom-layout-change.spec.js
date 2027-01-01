@@ -683,6 +683,38 @@ test('a refresh that fails does not end a batch', async ({ page }) => {
   expect(renders).toBeGreaterThan(0);
 });
 
+test('a refresh that fails leaves another one alone', async ({ page }) => {
+  await load(page);
+  const suspended = await page.evaluate(
+    async ([failing, input]) => {
+      const { dashboard } = window;
+      const initialize = dashboard._initializeNodesWithProgress;
+      const suspended = [];
+      dashboard._initializeNodesWithProgress = function (root) {
+        const { init } = root;
+        root.init = function (...args) {
+          suspended.push(dashboard._suspendDisplayChange);
+          return init.apply(this, args);
+        };
+        return initialize.call(this, root);
+      };
+      // The second one starts later each time, so that the first one fails at each of its steps
+      for (let pauses = 1; pauses < 7; pauses++) {
+        const failed = dashboard.setData(structuredClone(failing)).catch(() => {});
+        for (let i = 0; i < pauses; i++) await new Promise((resolve) => setTimeout(resolve));
+        await dashboard.setData(structuredClone(input));
+        await failed;
+      }
+      return suspended;
+    },
+    [{ nodes: lane(3).nodes }, lane(10)],
+  );
+  expect(suspended.length).toBeGreaterThan(6);
+  expect(suspended).not.toContain(false);
+  await expectLayoutChangeHandled(page);
+  await expectWholeGraph(page);
+});
+
 // Without nodes it fails at once, without edges after the nodes are made. An unknown type gives no node.
 for (const [name, input] of Object.entries({
   'at once': {},

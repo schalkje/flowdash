@@ -748,17 +748,17 @@ export class Dashboard {
 
       await this._setDataContinue(newDashboardData);
     });
-    let failed = false;
     try {
       await refresh;
-    } catch (error) {
-      failed = true;
-      // It can fail while it holds back layout changes, as batch() also does
-      this._suspendDisplayChange = Boolean(this._inBatch);
-      throw error;
-    } finally {
       this._refreshCount--;
-      if (failed && this._isInitialized) this._endLoading();
+    } catch (error) {
+      this._refreshCount--;
+      if (this._refreshCount === 0) {
+        // It can fail while it holds back layout changes, as batch() also does
+        this._suspendDisplayChange = Boolean(this._inBatch);
+        if (this._isInitialized) this._endLoading();
+      }
+      throw error;
     }
   }
 
