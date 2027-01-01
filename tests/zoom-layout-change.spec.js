@@ -1,4 +1,5 @@
 // A zoom animation and a layout change at the same time (#70).
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { baselineData, loadDashboard } from './helpers/api-hooks.js';
 import { settled } from './helpers/canvas.js';
@@ -490,3 +491,115 @@ for (const gesture of ['wheel', 'drag']) {
     expect(await view(page)).toEqual(stopped);
   });
 }
+
+// Real data: with some of it, the box of the outermost node differs from the size of the graph.
+const demoData = (name) => {
+  const data = JSON.parse(readFileSync(`dashboard/data/${name}.json`, 'utf8'));
+  return { ...data, settings: { ...data.settings, zoomToRoot: false } };
+};
+
+/** The view after a double-click on the background from close by, or while a function runs. */
+async function doubleClick(page, during) {
+  await page.evaluate(() => window.dashboard.deselectAll());
+  await zoomIn(page);
+  await page.evaluate(
+    `(async () => {
+      const { zoomManager } = window.dashboard;
+      if (${!!during}) {
+        // Slow, so that the change comes before the end
+        const animate = zoomManager.animateView.bind(zoomManager);
+        zoomManager.animateView = (duration, ...rest) => {
+          zoomManager.animateView = animate;
+          return animate(duration * 5, ...rest);
+        };
+      }
+      (${background})();
+      if (${!!during}) {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        await (${during})();
+      }
+    })()`,
+  );
+  await still(page);
+  return view(page);
+}
+
+/** Draws the outermost node 20% larger, as other data or a theme can. */
+const grow = () => {
+  const { root } = window.dashboard.main;
+  const element = root.element.node();
+  const { x, y, width, height } = element.getBBox();
+  element.getBBox = () => ({
+    x: x - width * 0.1,
+    y: y - height * 0.1,
+    width: width * 1.2,
+    height: height * 1.2,
+  });
+  // A collapsed node has a size of its own
+  const [effectiveWidth, effectiveHeight] = [root.getEffectiveWidth(), root.getEffectiveHeight()];
+  root.getEffectiveWidth = () => effectiveWidth * 1.2;
+  root.getEffectiveHeight = () => effectiveHeight * 1.2;
+  window.dashboard.onMainDisplayChange();
+};
+
+// The zoom level of a double-click, measured before #75
+for (const [name, k] of Object.entries({
+  'dwh-1': 1.706,
+  'dwh-2': 1.736,
+  'dwh-3': 0.962,
+  'dwh-4': 0.962,
+  'dwh-5': 0.962,
+  'adapter-1': 7.291,
+  'dwh-tiny': 5.648,
+  'lane-small': 2.118,
+})) {
+  test(`a double-click on the background follows the graph: ${name}`, async ({ page }) => {
+    await load(page, demoData(name));
+    const before = await doubleClick(page);
+    expect.soft(before.k).toBeCloseTo(k, 2);
+
+    const during = await doubleClick(page, grow);
+    expect(during.k).toBeLessThan(before.k * 0.9);
+    const after = await doubleClick(page);
+    await expectSameView(page, during);
+    expect(after.k).toBeCloseTo(during.k, 3);
+  });
+}
+
+test('a double-click on the background follows a resize', async ({ page }) => {
+  await load(page, demoData('dwh-2'));
+  const during = await doubleClick(page, () => {
+    document.querySelector('#graph').style.width = '500px';
+    window.dispatchEvent(new Event('resize'));
+  });
+  await doubleClick(page);
+  await expectSameView(page, during);
+});
+
+test('a double-click while data loads goes to the whole graph', async ({ page }) => {
+  await load(page, demoData('dwh-2'));
+  const expected = await doubleClick(page);
+  await zoomIn(page);
+  const levels = await refreshAndAtEachPause(page, demoData('dwh-2'), async () => {
+    document.querySelector('#graph').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    while (window.dashboard.zoomManager.animation) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+    return window.dashboard.main.transform.k;
+  });
+  expect(levels.length).toBeGreaterThan(2);
+  for (const level of levels) expect(level).toBeCloseTo(expected.k, 3);
+});
+
+test('a second double-click uses the size that the graph has now', async ({ page }) => {
+  await load(page, demoData('dwh-2'));
+  const before = await doubleClick(page);
+  await page.evaluate(grow);
+  await still(page);
+  await page.evaluate(background);
+  await still(page);
+  const second = await view(page);
+  expect(second.k).toBeLessThan(before.k * 0.9);
+  await doubleClick(page);
+  await expectSameView(page, second);
+});

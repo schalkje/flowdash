@@ -44,6 +44,7 @@ export class ZoomManager {
   constructor(dashboard) {
     this.dashboard = dashboard;
     this.lastContentBounds = null;
+    this.lastRootBounds = null;
     this.lastFitK = 1;
     this._syncing = false;
     /**
@@ -93,11 +94,18 @@ export class ZoomManager {
     return (loading && this.lastContentBounds) || this.dashboard.getContentBBox();
   }
 
-  recomputeBaselineFit(bounds = this.getGraphBounds()) {
+  /** The box of the outermost node, which can differ from the size of the graph. While loading, the last one. */
+  getRootBounds() {
+    const loading = this.dashboard._initialLoading;
+    return (loading && this.lastRootBounds) || this.dashboard.getRootBBox();
+  }
+
+  recomputeBaselineFit(bounds = this.getGraphBounds(), rootBounds = this.getRootBounds()) {
     const { fitK, fitTransform } = this.computeFit(bounds);
     this.dashboard.main.fitK = fitK;
     this.dashboard.main.fitTransform = fitTransform;
     this.lastContentBounds = bounds;
+    this.lastRootBounds = rootBounds;
     this.lastFitK = fitK;
     this.dashboard.minimap.updateScaleIndicator?.();
     return { fitK, fitTransform, bounds };
@@ -148,14 +156,25 @@ export class ZoomManager {
   /**
    * Animates the main view to the whole graph, and follows it: when the baseline fit changes,
    * the same animation goes on from where it is to the new one, and still ends in time.
+   * @param {number} duration
+   * @param {() => object} [computeTarget] another view to go to, computed again at each new baseline
    * @returns {Promise<void>} resolves when the animation ends, or something stops it
    */
-  animateToFit(duration) {
+  animateToFit(duration, computeTarget = () => this.dashboard.main.fitTransform) {
     const { main } = this.dashboard;
     // The baseline can be missing before the first layout change, and old after a resize.
     const content = this.getGraphBounds();
     if (content) Object.assign(main, this.computeFit(content));
-    const getFit = () => main.fitTransform || d3.zoomIdentity;
+    this.lastRootBounds = this.getRootBounds();
+    let baseline = main.fitTransform;
+    let target = computeTarget();
+    const getFit = () => {
+      if (baseline !== main.fitTransform) {
+        baseline = main.fitTransform;
+        target = computeTarget();
+      }
+      return target || d3.zoomIdentity;
+    };
     const ended = this.animateView(duration, (transition) => {
       transition.call(main.zoom.transform, getFit);
       const createStep = transition.tween('zoom');
@@ -177,6 +196,20 @@ export class ZoomManager {
     });
     this.animation.toWholeGraph = true;
     return ended;
+  }
+
+  /**
+   * Animates the main view to the outermost node, and follows it like animateToFit().
+   * @param {number} duration
+   * @param {number} k the zoom level at which a small node gets its minimum size
+   */
+  animateToRoot(duration, k = this.dashboard.main.transform.k) {
+    return this.animateToFit(duration, () => {
+      const bbox = this.lastRootBounds;
+      if (!bbox) return this.dashboard.main.fitTransform;
+      const box = this.dashboard.computeSaneNodeBoundingBox(this.dashboard.main.root, { k, bbox });
+      return this.computeFit(this.expandToMinimumTarget(box, k)).fitTransform;
+    });
   }
 
   /**
@@ -270,7 +303,7 @@ export class ZoomManager {
     const oldTransform = { ...(this.dashboard.main.transform || { k: 1, x: 0, y: 0 }) };
     // The new graph is drawn now, also when this is the end of the loading.
     const drawn = this.dashboard.getContentBBox();
-    const { fitTransform, bounds } = this.recomputeBaselineFit(drawn);
+    const { fitTransform, bounds } = this.recomputeBaselineFit(drawn, this.dashboard.getRootBBox());
 
     // An animation to the whole graph follows the new baseline by itself.
     if (!isInitial && this.animation?.toWholeGraph) return;
@@ -329,13 +362,12 @@ export class ZoomManager {
     this.dashboard.main.scale = (this.dashboard.main.scale || 1) * 0.8;
   }
 
-  expandToMinimumTarget(bbox) {
+  expandToMinimumTarget(bbox, k = this.dashboard.main.transform.k || 1) {
     const z = this.zoomSettings;
     const token = z.minTargetBBoxPx || { w: 24, h: 24 };
     const wMin = Math.max(0, token.w || 0);
     const hMin = Math.max(0, token.h || 0);
     if (wMin === 0 || hMin === 0) return bbox;
-    const k = this.dashboard.main.transform.k || 1;
     const minWorldW = wMin / k;
     const minWorldH = hMin / k;
     const cx = bbox.x + bbox.width / 2;
