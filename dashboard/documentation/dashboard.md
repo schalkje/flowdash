@@ -214,12 +214,12 @@ dashboard = createAndInitDashboard(otherData, '#graph');
 ```
 
 - **Removed:** the drawing in the SVG, the minimap, the loading overlay, the fullscreen button, and every listener, timer and simulation of this dashboard. Handlers added with `on()` and `setNodeClickCallback()` are dropped too.
-- **Kept:** the SVG element itself with its own `viewBox`, a fullscreen button that the page supplied, and the styles `position` and `overflow` that the dashboard set on the element around it.
+- **Kept:** the SVG element itself with its own `viewBox`, a fullscreen button that the page supplied, with its own content and `onclick`, and the styles `position` and `overflow` that the dashboard set on the element around it.
 - Other dashboards on the page are not affected. A zoom or fullscreen button that several dashboards use goes back to the one that had it before.
 - It can be called more than once, and while `initialize()` or `setData()` is still running. That work then stops, and its promise resolves.
 - A destroyed dashboard cannot be used again: `initialize()` and `setData()` do nothing and log a warning, and the other methods that change something do nothing. Create a new one.
 
-To show other data in the same dashboard, use `setData()`. That does not need `destroy()`. Going from data without `settings.minimap` to other data without it, the minimap keeps the mode, pin, collapsed state and size it has at that moment.
+To show other data in the same dashboard, use `setData()`. That does not need `destroy()`. The minimap follows the [rule for new data](minimap.md#new-data).
 
 ## Configuration Highlights
 

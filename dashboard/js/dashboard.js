@@ -9,6 +9,7 @@ import { fetchDashboardFile } from './data.js';
 import { LoadingOverlay, resolveLoadingContainer as resolveLoadingHost } from './loadingOverlay.js';
 import { Minimap } from './minimap.js';
 import ZoomManager, { endZoomGesture } from './zoomManager.js';
+import { carryOverMinimap, isMinimapOn, recordMinimapSettings } from './minimapSettings.js';
 import { NodeStatus, VALIDATION_STATES } from './nodeBase.js';
 import { VALIDATION_BASELINE_STYLES, VALIDATION_LOUD_STYLES } from './validationIndicators.js';
 import { computeFingerprint, validatePrerenderFreshness } from './prerenderValidator.js';
@@ -24,6 +25,9 @@ const pageViewBox = new WeakMap();
 
 /** What flowdash added for the fullscreen button. A page can also supply these elements. */
 const ownFullscreenElements = new WeakSet();
+
+/** The content and `onclick` of a fullscreen button, from before the first dashboard took it. */
+const pageFullscreenButton = new WeakMap();
 
 /**
  * The public methods that change something. A page can still call them after destroy(),
@@ -82,9 +86,10 @@ const buttonClaims = new WeakMap();
 /**
  * @param {Element} button
  * @param {Dashboard} dashboard
- * @param {{ take: () => void, has: () => boolean, drop: () => void }} claim - `take`
- *   sets the dashboard's handler on the button, `has` tells whether it is still the
- *   one set, and `drop` runs when no other dashboard wants the button.
+ * @param {{ take: () => void, has: () => boolean, drop: (had: boolean) => void }} claim -
+ *   `take` sets the dashboard's handler on the button, `has` tells whether it is still the
+ *   one set, and `drop` runs when no other dashboard wants the button. It gets the answer
+ *   of `has`, as the page can have set a handler of its own since.
  * @returns {() => void} Gives the button up
  */
 function claimButton(button, dashboard, claim) {
@@ -98,9 +103,9 @@ function claimButton(button, dashboard, claim) {
   return () => {
     const left = others();
     buttonClaims.set(button, left);
-    if (!claim.has()) return;
-    if (left.length) left[left.length - 1].claim.take();
-    else claim.drop();
+    const had = claim.has();
+    if (!left.length) claim.drop(had);
+    else if (had) left[left.length - 1].claim.take();
   };
 }
 
@@ -123,7 +128,8 @@ export class Dashboard {
     });
     this.data = dashboardData;
 
-    this.data.settings = this._mergeSettings(this.data.settings);
+    this.data.settings = ConfigManager.mergeWithDefaults(this.data.settings);
+    recordMinimapSettings(this.data.settings);
 
     // Pre-render state tracking
     this._suspendStatusChanges = false;
@@ -539,7 +545,7 @@ export class Dashboard {
    */
   _deferredMinimapInit() {
     if (this._isDestroyed || this._minimapInitialized) return;
-    if (this._exceedsMinimapAutoInitThreshold()) {
+    if (!this.minimap.svg && this._exceedsMinimapAutoInitThreshold()) {
       // Don't auto-init on large fixtures — let the consumer call
       // `dashboard.initMinimap()` explicitly (e.g. from a UI button or hover).
       this._minimapAutoInitSkipped = true;
@@ -556,11 +562,11 @@ export class Dashboard {
    * threshold; intended for UI affordances ("Show minimap" button, hover-
    * triggered show). Idempotent: returns immediately if already initialized.
    *
-   * @returns {boolean} true if the minimap is initialized after the call
+   * @returns {boolean} true if there is a minimap after the call
    */
   initMinimap() {
     if (this._isDestroyed) return false;
-    if (this._minimapInitialized) return true;
+    if (this._minimapInitialized && this.minimap.svg) return true;
     return this._initMinimap('explicit');
   }
 
@@ -573,7 +579,7 @@ export class Dashboard {
       this._minimapInitialized = true;
       this._minimapAutoInitSkipped = false;
       this._debugLog(`✅ Minimap initialized in ${(performance.now() - t0).toFixed(2)}ms`);
-      return true;
+      return !!this.minimap.svg;
     } catch (e) {
       console.error('❌ Failed to initialize minimap:', e);
       return false;
@@ -730,9 +736,14 @@ export class Dashboard {
   async _setDataContinue(newDashboardData) {
     const userSettings =
       newDashboardData && newDashboardData.settings ? newDashboardData.settings : {};
+    const previous = this._data.settings;
+    const previousMinimap = previous?.minimap;
     this._data = newDashboardData || {};
     this._writtenSettings = userSettings;
-    this._data.settings = this._mergeSettings(userSettings);
+    this._data.settings = ConfigManager.mergeWithDefaults(userSettings);
+    recordMinimapSettings(this._data.settings);
+    carryOverMinimap(previous, this._data.settings);
+    this._followMinimapSettings(previousMinimap);
     try {
       const fallbackRatio = this.main && this.main.divRatio ? this.main.divRatio : 16 / 9;
       if (!this._data.settings.divRatio || !(this._data.settings.divRatio > 0)) {
@@ -807,22 +818,20 @@ export class Dashboard {
     } catch {}
   }
 
-  /**
-   * Merges in the defaults. Those of the minimap are this dashboard's own, and data
-   * without minimap settings uses them as they are, not a copy. So what the user
-   * changes on the minimap stays when setData() shows other data.
-   * @param {object} [written] - settings as written in the data
-   */
-  _mergeSettings(written) {
-    const merged = ConfigManager.mergeWithDefaults(written);
-    if (merged === written) return merged; // merged before
-    this._minimapDefaults ??= ConfigManager.mergeWithDefaults({}).minimap;
-    if (!written || !('minimap' in written)) {
-      merged.minimap = this._minimapDefaults;
-    } else if (written.minimap && typeof written.minimap === 'object') {
-      merged.minimap = ConfigManager.deepMerge(this._minimapDefaults, written.minimap);
+  /** Brings the minimap that is drawn in line with the settings of new data. */
+  _followMinimapSettings(previous) {
+    const { minimap } = this._data.settings;
+    if (!this.minimap?.svg) return;
+    if (isMinimapOn(minimap)) {
+      if (minimap.mode !== previous?.mode) this.minimap.startMode();
+      return; // Drawn when the minimap gets the new nodes
     }
-    return merged;
+    // setDashboardProperty() hides a minimap with this mode, and can show it again.
+    const hiddenByPage =
+      minimap?.mode === 'disabled' && minimap.enabled !== false && !isMinimapOn(previous);
+    if (hiddenByPage) return;
+    this.minimap.destroy();
+    this._minimapInitialized = false;
   }
 
   /**
@@ -1460,7 +1469,10 @@ export class Dashboard {
       host.appendChild(button);
       ownFullscreenElements.add(button);
     }
-    const pageLabel = button.textContent;
+    if (!pageFullscreenButton.has(button)) {
+      const { childNodes, onclick } = button;
+      pageFullscreenButton.set(button, { content: [...childNodes], onclick });
+    }
 
     const updateIcon = () => {
       const isFullscreen = this.main.svg.classed('flowdash-fullscreen');
@@ -1572,10 +1584,12 @@ export class Dashboard {
           updateIcon();
         },
         has: () => button.onclick === toggle,
-        drop: () => {
-          button.onclick = null;
+        drop: (had) => {
+          const page = pageFullscreenButton.get(button);
+          pageFullscreenButton.delete(button);
+          if (had) button.onclick = page.onclick;
           button.classList.remove('fullscreen-active');
-          button.textContent = pageLabel;
+          button.replaceChildren(...page.content);
           if (ownFullscreenElements.has(button)) button.remove();
           if (ownFullscreenElements.has(host)) host.remove();
         },
@@ -2271,7 +2285,7 @@ export class Dashboard {
         claimButton(button.node(), this, {
           take: () => button.on('click', handler),
           has: () => button.on('click') === handler,
-          drop: () => button.on('click', null),
+          drop: (had) => had && button.on('click', null),
         }),
       );
     };
@@ -3511,12 +3525,15 @@ export function setDashboardProperty(dashboardObject, propertyPath, value) {
       if (newMode === 'always') {
         mm.enabled = true;
         mm.pinned = true;
+        dash.minimap.setCollapsed(false);
       } else if (newMode === 'hover') {
         mm.pinned = false;
+        dash.minimap.setCollapsed(!!mm.collapsed); // shows the icon again after 'hidden'
       } else if (newMode === 'disabled') {
         dash.minimap.setCollapsed(true);
       }
       dash.minimap.position();
+      dash.minimap.updatePinVisualState();
       dash.minimap.updateHoverBindings();
     }
 
@@ -3531,17 +3548,7 @@ export function setDashboardProperty(dashboardObject, propertyPath, value) {
       propertyPath.includes('.minimap.scaleIndicator.visible')
     ) {
       const visible = !!value;
-      if (visible) {
-        if (!dash.minimap.scaleText && dash.minimap.footer) {
-          dash.minimap.scaleText = dash.minimap.footer
-            .append('text')
-            .attr('class', 'minimap-scale')
-            .attr('text-anchor', 'end');
-        }
-        dash.minimap.scaleText.style('display', 'block');
-      } else if (dash.minimap.scaleText) {
-        dash.minimap.scaleText.style('display', 'none');
-      }
+      dash.minimap.showScale(visible);
       dash.minimap.position();
       dash.minimap.updateScaleIndicator();
     }
