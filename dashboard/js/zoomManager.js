@@ -37,6 +37,8 @@ export class ZoomManager {
     this.lastContentBounds = null;
     this.lastFitK = 1;
     this._syncing = false;
+    /** The animation of the main view that is under way or about to start. */
+    this.animation = null;
   }
 
   get zoomSettings() {
@@ -100,24 +102,27 @@ export class ZoomManager {
     // Returns a Promise that resolves on transition end (animated) or in a
     // microtask (synchronous), so callers like Dashboard.panToBounds can
     // await viewport changes.
-    if (animate) {
-      return new Promise((resolve) => {
-        const transition = this.dashboard.main.svg
-          .transition()
-          .duration(duration)
-          .call(this.dashboard.main.zoom.transform, transform);
-        let resolved = false;
-        const done = () => {
-          if (resolved) return;
-          resolved = true;
-          resolve();
-        };
-        // d3 sends 'cancel' instead of 'interrupt' when the animation had not started yet
-        transition.on('end', done).on('interrupt', done).on('cancel', done);
-      });
-    }
+    if (animate) return this.animateView(duration, this.dashboard.main.zoom.transform, transform);
     this.dashboard.main.svg.call(this.dashboard.main.zoom.transform, transform);
     return Promise.resolve();
+  }
+
+  /**
+   * Animates the main view with a method of d3's zoom behavior, such as `scaleBy`.
+   * @returns {Promise<void>} resolves when the animation ends, or something stops it
+   */
+  animateView(duration, method, ...args) {
+    return new Promise((resolve) => {
+      const animation = this.dashboard.main.svg.transition().duration(duration);
+      this.animation = animation;
+      const done = () => {
+        if (this.animation === animation) this.animation = null;
+        resolve();
+      };
+      // d3 sends 'cancel' instead of 'interrupt' when the animation had not started yet
+      animation.on('end', done).on('interrupt', done).on('cancel', done);
+      animation.call(method, ...args);
+    });
   }
 
   /**
@@ -209,6 +214,10 @@ export class ZoomManager {
       (Math.abs(bounds.width - oldBounds.width) > oldBounds.width * 0.3 ||
         Math.abs(bounds.height - oldBounds.height) > oldBounds.height * 0.3);
 
+    // Setting the view would stop an animation halfway. It may go on, unless the content
+    // became so different that the view goes to the whole graph.
+    if (this.animation && !isInitial && !boundsChanged) return;
+
     let target;
     if (isInitial || initialPhase) {
       if (boundsChanged && !isInitial) {
@@ -254,12 +263,12 @@ export class ZoomManager {
   }
 
   zoomIn() {
-    this.dashboard.main.svg.transition().duration(750).call(this.dashboard.main.zoom.scaleBy, 1.2);
+    this.animateView(750, this.dashboard.main.zoom.scaleBy, 1.2);
     this.dashboard.main.scale = (this.dashboard.main.scale || 1) * 1.2;
   }
 
   zoomOut() {
-    this.dashboard.main.svg.transition().duration(750).call(this.dashboard.main.zoom.scaleBy, 0.8);
+    this.animateView(750, this.dashboard.main.zoom.scaleBy, 0.8);
     this.dashboard.main.scale = (this.dashboard.main.scale || 1) * 0.8;
   }
 
