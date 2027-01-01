@@ -556,6 +556,51 @@ test.describe('destroy()', () => {
     });
   }
 
+  test('works for two dashboards in the same SVG, the newest first', async ({ page }) => {
+    await page.goto(FIXTURE_URL);
+    await page.waitForFunction(() => typeof window.buildDashboard === 'function');
+    await start(page, 'first', '#graph');
+    await start(page, 'second', '#graph');
+    await page.evaluate(() => {
+      window.second.destroy();
+      window.first.destroy();
+    });
+    expect(await leftovers(page)).toEqual(NOTHING);
+  });
+
+  test('leaves a drag of another dashboard alone', async ({ page }) => {
+    await page.goto(FIXTURE_URL);
+    await page.waitForFunction(() => typeof window.buildDashboard === 'function');
+    await addPageButton(page, false);
+    await start(page, 'first', '#graph');
+    await start(page, 'second', '#beside');
+    await expect(page.locator('.flowdash-loading-container:visible')).toHaveCount(0);
+    const moved = await page.evaluate(async () => {
+      const send = (target, type, x, more = {}) => {
+        const at = { clientX: x, clientY: 100, bubbles: true, cancelable: true, view: window };
+        const Event = type === 'wheel' ? WheelEvent : MouseEvent;
+        target.dispatchEvent(new Event(type, { ...at, ...more }));
+      };
+      const [one, two] = [window.first, window.second].map(({ main }) => main.svg.node());
+      // A drag that ends, for d3, with a turn of the wheel after it
+      send(one, 'mousedown', 100);
+      send(window, 'mousemove', 120);
+      send(one, 'wheel', 120, { deltaY: -20 });
+      send(window, 'mouseup', 120);
+      send(one, 'wheel', 120, { deltaY: -20 });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+
+      send(two, 'mousedown', 100);
+      send(window, 'mousemove', 120);
+      window.first.destroy();
+      const { x } = window.second.main.transform;
+      send(window, 'mousemove', 150);
+      send(window, 'mouseup', 150);
+      return window.second.main.transform.x - x;
+    });
+    expect(moved).toBeGreaterThan(0);
+  });
+
   test('leaves a handler that the page set since on its button', async ({ page }) => {
     await page.goto(FIXTURE_URL);
     await page.waitForFunction(() => typeof window.buildDashboard === 'function');

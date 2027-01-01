@@ -1,4 +1,5 @@
 import { getBoundingBoxRelativeToParent } from './utils.js';
+import { startSettings } from './minimapSettings.js';
 import { endZoomGesture, trackDrags } from './zoomManager.js';
 
 let nextInstanceId = 1;
@@ -206,32 +207,17 @@ export class Minimap {
    */
   startMode() {
     const mm = this.dashboard.data.settings.minimap;
-    // Determine mode defaults by environment
-    const isSmallScreen = typeof window !== 'undefined' && (window.innerWidth || 0) < 600;
-    mm.mode = mm.mode || (isSmallScreen ? 'disabled' : 'hover');
-    if (mm.mode === 'hidden') mm.mode = 'disabled';
-
-    // Disabled mode: do not create the cockpit at all
-    if (mm.mode === 'disabled') {
-      mm.enabled = false;
-      return false;
-    }
+    const { mode, enabled, pinned, collapsed } = startSettings(mm);
+    Object.assign(mm, { mode, enabled, pinned, collapsed });
+    this.shownMode = mode;
+    if (mode === 'disabled') return false;
 
     // Persistent collapsed state
-    if (mm.persistence && mm.persistence.persistCollapsedState && typeof window !== 'undefined') {
+    if (mode !== 'always' && mm.persistence?.persistCollapsedState) {
       try {
         const persisted = window.localStorage.getItem(mm.persistence.storageKey);
         if (persisted !== null) mm.collapsed = persisted === 'true';
       } catch {}
-    }
-    // In 'always' mode, force cockpit to be visible/enabled and pinned by default
-    if (mm.mode === 'always') {
-      mm.enabled = true;
-      mm.collapsed = false;
-      mm.pinned = true;
-    }
-    if (mm.mode === 'hover' && typeof mm.collapsed === 'undefined') {
-      mm.collapsed = true; // show button by default
     }
     return true;
   }
@@ -476,6 +462,7 @@ export class Minimap {
       const current = this.dashboard.data.settings.minimap;
       current.pinned = !current.pinned;
       current.mode = current.pinned ? 'always' : 'hover';
+      this.shownMode = current.mode;
       // Clear any pending timers and reset interaction state on mode change
       if (this.state.showTimer) {
         clearTimeout(this.state.showTimer);

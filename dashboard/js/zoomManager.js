@@ -1,20 +1,18 @@
 import { ConfigManager } from './configManager.js';
 
-/** Elements that are being dragged with the mouse. */
-const dragged = new WeakSet();
+/** Per element, what d3 set on the window at its last drag, to see the button released. */
+const dragHandlers = new WeakMap();
+
+const handlerOnWindow = () => d3.select(window).on('mouseup.zoom');
 
 /**
  * Keeps track of the drags of a zoom behavior, for endZoomGesture(). d3's own record,
  * `__zooming`, is gone when a drag starts while d3 still waits for the wheel to stop.
  */
 export function trackDrags(zoom) {
-  return zoom
-    .on('start.drags', function ({ sourceEvent }) {
-      if (sourceEvent?.type === 'mousedown') dragged.add(this);
-    })
-    .on('end.drags', function ({ sourceEvent }) {
-      if (sourceEvent?.type === 'mouseup') dragged.delete(this);
-    });
+  return zoom.on('start.drags', function ({ sourceEvent }) {
+    if (sourceEvent?.type === 'mousedown') dragHandlers.set(this, handlerOnWindow());
+  });
 }
 
 /**
@@ -25,7 +23,9 @@ export function trackDrags(zoom) {
 export function endZoomGesture(element) {
   clearTimeout(element.__zooming?.wheel);
   delete element.__zooming;
-  if (dragged.delete(element)) {
+  // Another one on the window belongs to a drag of another element.
+  const handler = dragHandlers.get(element);
+  if (handler && handler === handlerOnWindow()) {
     d3.select(window).on('mousemove.zoom mouseup.zoom', null);
     d3.dragEnable(window);
   }

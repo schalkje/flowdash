@@ -31,30 +31,65 @@ function withChanges(target, before, after) {
   return result;
 }
 
-/** Call this with merged settings before a dashboard uses them. */
-export function recordMinimapSettings(settings) {
-  if (!records.has(settings)) records.set(settings, { written: copyOf(settings.minimap) });
+/**
+ * The settings as a minimap starts with them on a new dashboard. Every way to have no
+ * minimap becomes the mode 'disabled'.
+ */
+export function startSettings(minimap) {
+  const start = isObject(minimap) ? copyOf(minimap) : {};
+  const isSmallScreen = typeof window !== 'undefined' && (window.innerWidth || 0) < 600;
+  start.mode = start.mode || (isSmallScreen ? 'disabled' : 'hover');
+  if (!isObject(minimap) || start.enabled === false || start.mode === 'hidden') {
+    start.mode = 'disabled';
+  }
+  start.enabled = start.mode !== 'disabled';
+  if (start.mode === 'always') {
+    start.collapsed = false;
+    start.pinned = true;
+  }
+  if (start.mode === 'hover') start.collapsed ??= true; // show button by default
+  return start;
 }
 
 /**
- * The settings of the minimap when a dashboard goes from one settings object to another.
- * What the page wrote differently gets its new value. The rest stays as it is now,
- * whoever set it, so that equal data never undoes what the user did.
+ * Call this with merged settings before a dashboard uses them.
+ * @returns {object} what the page wrote in them, as a minimap starts with it
  */
-export function carryOverMinimap(current, next) {
-  if (current === next) return;
-  const from = records.get(current);
-  const to = records.get(next);
-  if (!from || !to) return;
-  from.left = copyOf(current.minimap);
-  // Shown before, and changed by the page since: that counts as written
-  if ('left' in to) to.written = withChanges(to.written, to.left, next.minimap);
-
-  next.minimap = withChanges(current.minimap, from.written, to.written);
-  if (isObject(next.minimap) && from.written?.mode !== to.written.mode) {
-    // A new mode starts as on a new dashboard
-    for (const key of ['enabled', 'pinned', 'collapsed']) next.minimap[key] = to.written[key];
+export function readMinimapSettings(settings) {
+  let record = records.get(settings);
+  if (!record) {
+    record = { written: copyOf(settings.minimap) };
+    records.set(settings, record);
+  } else if ('left' in record) {
+    // Shown before, and changed by the page since: that counts as written
+    record.written = withChanges(record.written, record.left, settings.minimap);
+    delete record.left;
   }
+  return startSettings(record.written);
+}
+
+/** Call this when a dashboard goes from these settings to other ones. */
+export function leaveMinimapSettings(settings) {
+  const record = settings && records.get(settings);
+  if (record) record.left = copyOf(settings.minimap);
+}
+
+/**
+ * The settings of the minimap after a refresh. What the page wrote differently gets its
+ * new value. The rest stays as it is now, whoever set it, so that equal data never
+ * undoes what the user did.
+ * @param {object} current - settings in use until now
+ * @param {object} before - of the data before, from readMinimapSettings()
+ * @param {object} after - of the new data, from readMinimapSettings()
+ */
+export function carryOverMinimap(current, before, after) {
+  if (isSame(before, after)) return copyOf(current);
+  const result = withChanges(isObject(current) ? current : before, before, after);
+  if (before.mode !== after.mode) {
+    // A new mode starts as on a new dashboard, also when the user had chosen it already
+    for (const key of ['enabled', 'pinned', 'collapsed']) result[key] = after[key];
+  }
+  return result;
 }
 
 export function isMinimapOn(minimap) {

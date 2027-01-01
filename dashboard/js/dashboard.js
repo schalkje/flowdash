@@ -9,7 +9,12 @@ import { fetchDashboardFile } from './data.js';
 import { LoadingOverlay, resolveLoadingContainer as resolveLoadingHost } from './loadingOverlay.js';
 import { Minimap } from './minimap.js';
 import ZoomManager, { endZoomGesture } from './zoomManager.js';
-import { carryOverMinimap, isMinimapOn, recordMinimapSettings } from './minimapSettings.js';
+import {
+  carryOverMinimap,
+  isMinimapOn,
+  leaveMinimapSettings,
+  readMinimapSettings,
+} from './minimapSettings.js';
 import { NodeStatus, VALIDATION_STATES } from './nodeBase.js';
 import { VALIDATION_BASELINE_STYLES, VALIDATION_LOUD_STYLES } from './validationIndicators.js';
 import { computeFingerprint, validatePrerenderFreshness } from './prerenderValidator.js';
@@ -129,7 +134,7 @@ export class Dashboard {
     this.data = dashboardData;
 
     this.data.settings = ConfigManager.mergeWithDefaults(this.data.settings);
-    recordMinimapSettings(this.data.settings);
+    this._minimapWritten = readMinimapSettings(this.data.settings);
 
     // Pre-render state tracking
     this._suspendStatusChanges = false;
@@ -741,9 +746,7 @@ export class Dashboard {
     this._data = newDashboardData || {};
     this._writtenSettings = userSettings;
     this._data.settings = ConfigManager.mergeWithDefaults(userSettings);
-    recordMinimapSettings(this._data.settings);
-    carryOverMinimap(previous, this._data.settings);
-    this._followMinimapSettings(previousMinimap);
+    this._refreshMinimapSettings(previous, previousMinimap);
     try {
       const fallbackRatio = this.main && this.main.divRatio ? this.main.divRatio : 16 / 9;
       if (!this._data.settings.divRatio || !(this._data.settings.divRatio > 0)) {
@@ -818,18 +821,35 @@ export class Dashboard {
     } catch {}
   }
 
-  /** Brings the minimap that is drawn in line with the settings of new data. */
-  _followMinimapSettings(previous) {
-    const { minimap } = this._data.settings;
-    if (!this.minimap?.svg) return;
-    if (isMinimapOn(minimap)) {
-      if (minimap.mode !== previous?.mode) this.minimap.startMode();
-      return; // Drawn when the minimap gets the new nodes
+  /**
+   * Gives new data its minimap settings, and removes a drawn minimap that they turn off.
+   * The drawn one shows the other changes once it gets the new nodes.
+   */
+  _refreshMinimapSettings(previous, previousMinimap) {
+    const { settings } = this._data;
+    const before = this._minimapWritten;
+    let isNewMode;
+    if (settings === previous) {
+      // The page changed the settings in use and passes them again.
+      const shownMode = this.minimap?.shownMode;
+      isNewMode = shownMode !== undefined && settings.minimap?.mode !== shownMode;
+      if (isNewMode && isMinimapOn(settings.minimap)) {
+        settings.minimap.pinned = settings.minimap.mode === 'always';
+      }
+    } else {
+      leaveMinimapSettings(previous);
+      this._minimapWritten = readMinimapSettings(settings);
+      settings.minimap = carryOverMinimap(previousMinimap, before, this._minimapWritten);
+      isNewMode = before.mode !== this._minimapWritten.mode;
     }
-    // setDashboardProperty() hides a minimap with this mode, and can show it again.
-    const hiddenByPage =
-      minimap?.mode === 'disabled' && minimap.enabled !== false && !isMinimapOn(previous);
-    if (hiddenByPage) return;
+    if (!this.minimap?.svg) return;
+    if (isMinimapOn(settings.minimap)) {
+      if (isNewMode) this.minimap.startMode();
+      return;
+    }
+    // setDashboardProperty() hides a minimap without removing it, and can show it again.
+    const isHiddenByPage = settings.minimap?.mode === 'disabled' && settings.minimap.enabled;
+    if (isHiddenByPage && !isNewMode) return;
     this.minimap.destroy();
     this._minimapInitialized = false;
   }
@@ -1586,6 +1606,7 @@ export class Dashboard {
         has: () => button.onclick === toggle,
         drop: (had) => {
           const page = pageFullscreenButton.get(button);
+          if (!page) return; // Given back by a newer dashboard in the same SVG
           pageFullscreenButton.delete(button);
           if (had) button.onclick = page.onclick;
           button.classList.remove('fullscreen-active');
@@ -3522,6 +3543,7 @@ export function setDashboardProperty(dashboardObject, propertyPath, value) {
     if (propertyPath.endsWith('minimap.mode') || propertyPath.includes('.minimap.mode')) {
       const newMode = value === 'hidden' ? 'disabled' : value;
       mm.mode = newMode;
+      dash.minimap.shownMode = newMode;
       if (newMode === 'always') {
         mm.enabled = true;
         mm.pinned = true;
@@ -3530,6 +3552,7 @@ export function setDashboardProperty(dashboardObject, propertyPath, value) {
         mm.pinned = false;
         dash.minimap.setCollapsed(!!mm.collapsed); // shows the icon again after 'hidden'
       } else if (newMode === 'disabled') {
+        mm.enabled = true; // still drawn, so it can be shown again
         dash.minimap.setCollapsed(true);
       }
       dash.minimap.position();

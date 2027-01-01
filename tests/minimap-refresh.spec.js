@@ -120,6 +120,17 @@ test.describe('Equal data leaves the minimap as the user has it', () => {
     expect(await state(page)).toEqual(expected('always', true, false, 'l'));
   });
 
+  test('after the page replaced the settings of the dashboard', async ({ page }) => {
+    await load(page, data());
+    await click(page, 'sizeButton');
+    await page.evaluate(() => {
+      const shown = window.dashboard.data;
+      shown.settings = { ...shown.settings, showBoundingBox: false };
+    });
+    await refresh(page, data());
+    expect(await state(page)).toEqual(expected('always', true, false, 'l'));
+  });
+
   test('on a large dashboard, where the minimap was opened on request', async ({ page }) => {
     const settings = { autoInitMaxNodes: 1 };
     await loadDashboard(page, data(settings));
@@ -163,6 +174,43 @@ test.describe('Other data changes the minimap where it differs', () => {
     await refresh(page, data({ mode: 'always' }));
     expect(await state(page)).toEqual(expected('always', true, false, 'l'));
     expect(await isMarked(page)).toBe(true);
+  });
+
+  test('a mode that the user had chosen already', async ({ page }) => {
+    await load(page, data({ mode: 'hover' }));
+    await click(page, 'pinButton');
+    await refresh(page, data({ mode: 'always' }));
+    expect(await state(page)).toEqual(expected('always', true, false, 'm'));
+  });
+
+  test('but not a pin that the mode sets anyway', async ({ page }) => {
+    await load(page, data({ mode: 'always', pinned: true }));
+    await refresh(page, data({ mode: 'always' }));
+    expect(await state(page)).toEqual(expected('always', true, false, 'm'));
+    const copy = await page.evaluate(() => JSON.parse(JSON.stringify(window.dashboard.data)));
+    for (const input of [copy, data()]) {
+      await refresh(page, input);
+      expect(await state(page)).toEqual(expected('always', true, false, 'm'));
+    }
+  });
+
+  test('the mode of the settings in use, changed by the page', async ({ page }) => {
+    await load(page, data());
+    const change = async (settings) => {
+      await page.evaluate((changes) => {
+        Object.assign(window.dashboard.data.settings.minimap, changes);
+        return window.dashboard.setData(window.dashboard.data);
+      }, settings);
+      await refreshed(page);
+    };
+    await change({ mode: 'hover' });
+    expect(await state(page)).toMatchObject({ mode: 'hover', pinned: false });
+    await change({ mode: 'always' });
+    expect(await state(page)).toEqual(expected('always', true, false, 'm'));
+    await change({ mode: 'disabled' });
+    await expect(cockpit(page)).toHaveCount(0);
+    await change({ mode: 'always', enabled: true });
+    expect(await state(page)).toEqual(expected('always', true, false, 'm'));
   });
 
   test('the scale', async ({ page }) => {
@@ -215,6 +263,25 @@ test.describe('Other data changes the minimap where it differs', () => {
     });
   }
 
+  test('off on a small screen, for an empty mode', async ({ page }) => {
+    await page.setViewportSize({ width: 500, height: 700 });
+    await load(page, data());
+    await expect(cockpit(page)).toHaveCount(1);
+    await refresh(page, data({ mode: null }));
+    await expect(cockpit(page)).toHaveCount(0);
+  });
+
+  test('after the page turned it on for data without one', async ({ page }) => {
+    await load(page, data(null));
+    await page.evaluate(() => {
+      window.dashboard.data.settings.minimap = { mode: 'always' };
+    });
+    for (let i = 0; i < 2; i += 1) {
+      await refresh(page, data(null));
+      await expect(minimap(page)).toBeVisible();
+    }
+  });
+
   test('two refreshes at once give the same as one by one', async ({ page }) => {
     const steps = [data({ mode: 'hover', collapsed: true, size: 's' }), data({ size: 's' })];
     const results = [];
@@ -253,4 +320,14 @@ test('a minimap that the page hid stays hidden, until the page shows it', async 
   await setMode('always');
   await expect(minimap(page)).toBeVisible();
   expect(await state(page)).toEqual(expected('always', true, false, 's'));
+});
+
+test('data that turns off a minimap that the page hid removes it', async ({ page }) => {
+  await load(page, data());
+  await page.evaluate(() => {
+    const path = 'data.settings.minimap.mode';
+    window.flowDashboard.setDashboardProperty(window.dashboard, path, 'hidden');
+  });
+  await refresh(page, data({ mode: 'disabled' }));
+  await expect(cockpit(page)).toHaveCount(0);
 });

@@ -113,7 +113,7 @@ Backward compatibility: If a legacy `minimapSelector` is provided, we may ignore
 
 ## New data
 
-`setData()` keeps the minimap that is drawn. It compares `settings.minimap` of the new data with that of the data before it, both as the page wrote them and with the defaults filled in:
+`setData()` keeps the minimap that is drawn. It compares `settings.minimap` of the new data with that of the data before it, both as a new dashboard would start with them:
 
 - A setting that differs gets its new value.
 - Every other setting stays as it is at that moment, whether the user or the page changed it. So sending the same settings again does not undo what the user did.
