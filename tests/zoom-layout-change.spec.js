@@ -715,6 +715,26 @@ test('a refresh that fails leaves another one alone', async ({ page }) => {
   await expectWholeGraph(page);
 });
 
+test('the loading message stays when a refresh follows an earlier one', async ({ page }) => {
+  await load(page);
+  const message = page.locator('.flowdash-loading');
+  await page.evaluate(async (input) => {
+    const { dashboard } = window;
+    await dashboard.setData({}).catch(() => {});
+    // Longer than the 3 seconds that the end of a message stays
+    const pause = dashboard._yieldToMain;
+    dashboard._yieldToMain = async function (...args) {
+      dashboard._yieldToMain = pause;
+      await new Promise((resolve) => setTimeout(resolve, 3500));
+      window.shownDuring = document.querySelector('.flowdash-loading').checkVisibility();
+      return pause.apply(this, args);
+    };
+    await dashboard.setData(input);
+  }, lane(3));
+  expect(await page.evaluate(() => window.shownDuring)).toBe(true);
+  await expect(message).toBeHidden();
+});
+
 // Without nodes it fails at once, without edges after the nodes are made. An unknown type gives no node.
 for (const [name, input] of Object.entries({
   'at once': {},
