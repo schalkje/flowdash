@@ -264,6 +264,8 @@ The children of a lane are all equally wide. The lane is as wide as its widest c
 
 When the widest child is folded or removed, the lane and its other children become narrower again. To make that possible, each node keeps two widths: `getOwnWidth()` is what it needs itself, and `data.width` is what is drawn.
 
+The [equal widths demo](../../../04_laneNodes/02_nested-tests/10_equal-widths/equal-widths.html) shows this with its options.
+
 `equalLaneWidths: false` in the settings turns this off for the dashboard. `equalWidths` in the `layout` of a lane goes before that setting, for that lane only:
 
 ```javascript

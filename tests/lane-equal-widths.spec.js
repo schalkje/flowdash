@@ -661,4 +661,50 @@ test.describe('Equal widths in a lane', () => {
       expect(await notFilling(page, 'flowdash')).toEqual([]);
     });
   }
+
+  test('the demo shows each option', async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await openDemo(page, '/04_laneNodes/02_nested-tests/10_equal-widths/equal-widths.html');
+    const size = (id) =>
+      page.evaluate((i) => {
+        const n = /** @type {any} */ (window).flowdash?.main?.root?.getNode(i);
+        return n ? Math.round(n.data.width) : NaN; // while it is being built
+      }, id);
+    const isFilled = async (id, other) => (await size(id)) === (await size(other));
+    await expect.poll(() => isFilled('short', 'long')).toBe(true);
+    expect(await notFilling(page, 'flowdash')).toEqual([]);
+    const start = { short: await size('short'), inner: await size('inner') };
+
+    await page.getByRole('button', { name: 'Longer label' }).click();
+    await expect.poll(() => size('medium')).toBeGreaterThan(start.short);
+    expect(await notFilling(page, 'flowdash')).toEqual([]);
+    await page.getByRole('button', { name: 'Shorter label' }).click();
+    await expect.poll(() => size('medium')).toBe(start.short);
+
+    await page.getByRole('button', { name: 'Add a wide node' }).click();
+    await expect.poll(() => size('source')).toBeGreaterThan(start.inner);
+    expect(await notFilling(page, 'flowdash')).toEqual([]);
+    await page.getByRole('button', { name: 'Remove the wide node' }).click();
+    await expect.poll(() => size('source')).toBe(start.inner);
+
+    await page.getByLabel('Lane "Labels"').uncheck();
+    await expect.poll(() => size('short')).toBeLessThan(start.short);
+    await expect.poll(() => size('source')).toBe(start.inner);
+
+    await page.getByLabel('All lanes').uncheck();
+    await expect.poll(() => size('source')).toBeLessThan(start.inner);
+    await page.getByLabel('Lane "Labels"').check();
+    await expect.poll(() => size('short')).toBe(start.short);
+    await expect.poll(() => size('source')).toBeLessThan(start.inner);
+
+    await page.getByRole('button', { name: 'Reset' }).click();
+    await expect.poll(() => size('source')).toBe(start.inner);
+
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await page.getByLabel('Equal lane widths').uncheck();
+    await expect.poll(() => size('source')).toBeLessThan(start.inner);
+    await expect(page.getByLabel('All lanes')).not.toBeChecked();
+    expect(errors).toEqual([]);
+  });
 });
