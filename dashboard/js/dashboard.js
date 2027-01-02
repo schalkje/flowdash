@@ -491,7 +491,15 @@ export class Dashboard {
     };
 
     clearNodeData(this.main.root);
-    this._layOutAgain(outdated);
+    if (outdated.size > 0) {
+      // No title has been measured yet, and the layout depends on their widths
+      const measureTitles = (node) => {
+        node.zoneManager?.headerZone?.recalculateMinWidth?.();
+        node.childNodes?.forEach(measureTitles);
+      };
+      measureTitles(this.main.root);
+      this._layOutAgain(outdated);
+    }
 
     // Clear from all edges
     if (this.data.edges) {
@@ -1975,6 +1983,21 @@ export class Dashboard {
     if (!edge) throw new Error(`flowdash.removeEdge: edge not found: ${JSON.stringify(idOrPair)}`);
     this._detachEdge(edge);
     this._scheduleAfterMutation(edge.parent || this.main.root);
+    await this._settle();
+  }
+
+  /**
+   * Lay out the containers around a node again, after a change that its size
+   * depends on, such as another label.
+   *
+   * @param {string|number} nodeId
+   * @returns {Promise<void>}
+   */
+  async relayout(nodeId) {
+    const node = this._requireNode(nodeId, 'relayout');
+    const container = node.parentNode || node;
+    this._layOutAgain([container]);
+    this._scheduleAfterMutation(container);
     await this._settle();
   }
 

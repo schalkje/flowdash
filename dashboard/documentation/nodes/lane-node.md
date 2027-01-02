@@ -270,7 +270,7 @@ When the widest child is folded or removed, the lane and its other children beco
 { id: 'lane-1', type: 'lane', layout: { equalWidths: false }, children: [/* … */] }
 ```
 
-After a change of a label with `redrawText()`, call `updateChildren()` on the lane to bring the widths in line.
+After a change of a label with `redrawText()`, call [`dashboard.relayout(nodeId)`](../dynamic-structuring.md) to bring the widths in line, also those of the containers around the lane.
 
 ## Methods
 

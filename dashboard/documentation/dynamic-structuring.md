@@ -61,6 +61,15 @@ Removes an edge identified either by its `id` or by an exact `{source, target}` 
 - Throws if no matching edge is found.
 - Detaches the edge from its source/target and from its parent container's `childEdges`, and removes the DOM element.
 
+### `relayout(nodeId) → Promise<void>`
+
+Lays out the containers around a node again. Call it after a change that the size of the node depends on, such as another label:
+
+```js
+node.redrawText('A longer label');
+await dashboard.relayout(node.id);
+```
+
 ### `batch(fn) → Promise<void>`
 
 Coalesces a sequence of mutations so they trigger one cascade at the end instead of one per mutation.
@@ -68,7 +77,7 @@ Coalesces a sequence of mutations so they trigger one cascade at the end instead
 - `fn` may be sync or async.
 - Re-entrant: nested `batch` calls join the outer batch — only the outermost call flushes.
 - During a batch, `_suspendDisplayChange` is set, so cascades scheduled by individual mutations are deferred.
-- After `fn` resolves, each container that got or lost a node is laid out again, with the containers around it. Then `handleDisplayChange()` fires once on each root that received a mutation, then a single `onMainDisplayChange()` runs.
+- After `fn` resolves, each container that got or lost a node, or that `relayout()` was called for, is laid out again, with the containers around it. Then `handleDisplayChange()` fires once on each root that received a mutation, then a single `onMainDisplayChange()` runs.
 
 ## Error model
 

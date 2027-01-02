@@ -293,7 +293,17 @@ export class HeaderZone extends BaseZone {
       if (this.textElement && typeof this.textElement.node === 'function') {
         // Use getComputedTextLength first (most efficient)
         try {
-          textWidth = this.textElement.node().getComputedTextLength();
+          const drawn = this.textElement.node();
+          if (!drawn.textContent || drawn.textContent === currentText) {
+            textWidth = drawn.getComputedTextLength();
+          } else {
+            // The title is cut off now, so measure the whole text beside it
+            const whole = drawn.cloneNode(false);
+            whole.textContent = currentText;
+            drawn.parentNode.appendChild(whole);
+            textWidth = whole.getComputedTextLength();
+            whole.remove();
+          }
         } catch {
           // Fallback to DOM measurement only if necessary
           const tempElement = this.textElement.node().cloneNode(true);

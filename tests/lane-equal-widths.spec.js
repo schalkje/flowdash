@@ -310,6 +310,62 @@ test.describe('Equal widths in a lane', () => {
     expect(await notFilling(page)).toEqual([]);
   });
 
+  test('relayout() brings the containers around a changed label in line', async ({ page }) => {
+    const source = data(
+      box('Columns', 'root', [
+        box('Lane', 'outer', [node('a'), box('Lane', 'in', [node('x'), node('y')])]),
+        box('Lane', 'other', [node('z')]),
+      ]),
+    );
+    await load(page, { ...source, edges: [{ source: 'x', target: 'z' }] });
+    const before = await widths(page);
+    const relabel = (label) =>
+      page.evaluate(async (text) => {
+        const { dashboard } = /** @type {any} */ (window);
+        dashboard.main.root.getNode('x').redrawText(text);
+        await dashboard.relayout('x');
+      }, label);
+    await relabel(`${LONG} ${LONG}`);
+    expect(await notFilling(page)).toEqual([]);
+    expect((await widths(page)).a).toBeGreaterThan(before.a + 100);
+    expect(await staleEdges(page)).toEqual([]);
+    await relabel('x');
+    expect(await widths(page)).toEqual(before);
+  });
+
+  test('a title stays whole when pre-rendered data folds something', async ({ page }) => {
+    const done = { state: 'Updated' };
+    const small = { layout: { layoutMode: 'auto-size', minimumWidth: 20 } };
+    const source = data(
+      box('Columns', 'root', [
+        box(
+          'Lane',
+          'lane',
+          [node('n', 'n', { ...done, ...small }), box('Foundation', 'f', [], done)],
+          { label: 'CUSTOMER DWH' },
+        ),
+      ]),
+      { toggleCollapseOnStatusChange: true, cascadeOnStatusChange: true },
+    );
+    const made = await (async () => {
+      await load(page, source);
+      return page.evaluate(
+        (d) => /** @type {any} */ (window).flowDashboard.generatePrerenderData(d),
+        source,
+      );
+    })();
+    await load(page, made);
+    const title = () =>
+      page.evaluate(() => {
+        const n = /** @type {any} */ (window).dashboard.main.root.getNode('lane');
+        return n.zoneManager.headerZone.textElement.node().textContent;
+      });
+    expect(await title()).toBe('CUSTOMER DWH');
+    await fold(page, 'lane');
+    await fold(page, 'lane', false);
+    expect(await title()).toBe('CUSTOMER DWH');
+  });
+
   test('a fixed-size node does not widen its lane with another label', async ({ page }) => {
     const fixed = node('fixed', 'f', { layout: { layoutMode: 'fixed-size', width: 90 } });
     await load(page, data(box('Lane', 'root', [fixed, node('b')])));
