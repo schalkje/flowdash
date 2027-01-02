@@ -29,7 +29,7 @@ export const demoData = {
         node('medium', 'A medium label'),
         node('long', 'The longest label in this lane'),
         node('fixed', 'Fixed size', { width: 110, layout: { layoutMode: 'fixed-size' } }),
-        { id: 'circle', label: 'C', type: 'Circle', state: 'Ready' },
+        { id: 'circle', label: 'C', type: 'circle', state: 'Ready' },
       ]),
       box('Lane', 'outer', 'Nested lanes', [
         node('source', 'Source'),
