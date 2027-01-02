@@ -429,6 +429,7 @@ test.describe('destroy()', () => {
         hideLoading: [],
         panToBounds: [box],
         revealNode: ['leaf-a1'],
+        relayout: ['leaf-a1'],
         removeNode: ['leaf-a1'],
         addNode: ['lane-a', { id: 'late', label: 'late', type: 'node' }],
         batch: [() => {}],

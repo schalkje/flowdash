@@ -10,6 +10,7 @@ export const DEFAULT_SETTINGS = {
   showInnerZoneRect: false,
   containerMargin: { top: 8, right: 8, bottom: 8, left: 8 },
   nodeSpacing: { horizontal: 20, vertical: 10 },
+  equalLaneWidths: true, // Nodes fill the width of the lane they are in. Per lane: layout.equalWidths
   usePrerender: true, // Use pre-render data for fast initial load (one-time only, cleared after load)
   prerenderSkipZoneCalculations: true, // Skip zone calculations during pre-render initial load
   prerenderMetadata: null, // Optional metadata about pre-render generation (informational only)
@@ -83,6 +84,16 @@ export const DEMO_DEFAULT_SETTINGS = {
 // theme-overview page — visible as a large unaccounted chunk of
 // nodeInitialization).
 const MERGED_MARKER = '__flowdashSettingsMerged';
+
+/**
+ * Whether the nodes in a lane fill its width.
+ * @param {object} laneData - data of the lane; its `layout.equalWidths` goes before the setting
+ * @param {object} [settings] - settings of the dashboard
+ */
+export function hasEqualWidths(laneData, settings) {
+  const chosen = laneData.layout?.equalWidths ?? settings?.equalLaneWidths;
+  return (chosen ?? DEFAULT_SETTINGS.equalLaneWidths) !== false;
+}
 
 /** A copy that shares no plain object or array with the value. */
 export function copyOf(value) {

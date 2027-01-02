@@ -47,6 +47,17 @@ function normalizeValidationState(raw) {
   return { state: 'na' };
 }
 
+/**
+ * A node writes the width it is drawn with in its data. When its lane made it
+ * wider, the data also holds the width the node needs itself. Drawing that data
+ * again, or a copy of it, starts from that one, unless the width was changed since.
+ */
+export function restoreOwnWidth(nodeData) {
+  const { own, drawn } = nodeData._laneWidth ?? {};
+  if (own !== undefined && nodeData.width === drawn) nodeData.width = own;
+  delete nodeData._laneWidth;
+}
+
 export default class BaseNode {
   constructor(nodeData, parentElement, settings, parentNode = null) {
     this.isContainer = false;
@@ -79,12 +90,22 @@ export default class BaseNode {
     this.zoneManager = null;
     this._updatingCollapseState = false;
 
+    // In a lane with equal widths a node is drawn wider than it needs itself.
+    // `_ownWidth` is the width it needs, `_fillWidth` the one its lane gives it.
+    this._ownWidth = undefined;
+    this._fillWidth = 0;
+
     // Apply pre-render position if available
     if (nodeData.prerender) {
+      if (nodeData.prerender.ownWidth !== undefined) {
+        this._ownWidth = nodeData.prerender.ownWidth;
+        this._fillWidth = nodeData.prerender.width;
+      }
       this.x = nodeData.prerender.x;
       this.y = nodeData.prerender.y;
       this.data.width = nodeData.prerender.width;
       this.data.height = nodeData.prerender.height;
+      this.noteOwnWidth();
       this._hasPrerenderData = true;
     } else {
       // Read initial position from nodeData, with defaults
@@ -793,11 +814,70 @@ export default class BaseNode {
   getEffectiveWidth() {
     // Non-containers should ignore collapsed state for effective size
     if (this.isContainer && this.collapsed) {
-      // When collapsed, always use minimumSize, not data.width
-      // This ensures we get the correct collapsed size even if data.width hasn't been updated yet
-      return this.minimumSize?.width || 20; // Default minimum width
+      return Math.max(this.getOwnWidth(), this._fillWidth);
     }
     return this.data.width;
+  }
+
+  /**
+   * The width this node needs itself, without what its lane adds to it.
+   */
+  getOwnWidth() {
+    if (this.isContainer && this.collapsed) {
+      // When collapsed, always use minimumSize, not data.width
+      // This ensures we get the correct collapsed size even if data.width hasn't been updated yet
+      // The measured title can be wider than the estimate in minimumSize
+      const titleWidth = this.zoneManager?.headerZone?.getMinWidth() || 0;
+      return Math.max(this.minimumSize?.width || 20, titleWidth); // Default minimum width
+    }
+    return this._ownWidth ?? this.data.width;
+  }
+
+  /** Sets the width this node needs itself. It is drawn wider when its lane is. */
+  setOwnWidth(width) {
+    this._ownWidth = width;
+    this.data.width = Math.max(width, this._fillWidth);
+    this.noteOwnWidth();
+  }
+
+  /** Keeps the own width in the data, see restoreOwnWidth. */
+  noteOwnWidth() {
+    const own = this._ownWidth ?? this.data.width;
+    if (own < this.data.width) this.data._laneWidth = { own, drawn: this.data.width };
+    else delete this.data._laneWidth;
+  }
+
+  /** Whether this node takes the width of its lane. */
+  get fillsLane() {
+    return this.isContainer;
+  }
+
+  /**
+   * Draw this node with the width its lane gives it, or with the width it
+   * needs itself when that is larger.
+   * @param {number} width - 0 to go back to the own width
+   */
+  fillWidth(width) {
+    if (!this.fillsLane || !Number.isFinite(width)) return;
+
+    const ownWidth = this.getOwnWidth();
+    this._fillWidth = width;
+    if (this.data.width === Math.max(ownWidth, width)) return;
+
+    // Not on the canvas now, as its container is folded: it is drawn later
+    if (!this.element) {
+      this.setOwnWidth(ownWidth);
+      return;
+    }
+
+    // The lane that calls this reports the change, once for all its nodes
+    const suspended = this.suspenseDisplayChange;
+    this.suspenseDisplayChange = true;
+    try {
+      this.resize({ width: ownWidth, height: this.data.height }, true);
+    } finally {
+      this.suspenseDisplayChange = suspended;
+    }
   }
 
   /**

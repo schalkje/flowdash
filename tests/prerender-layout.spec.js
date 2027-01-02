@@ -111,6 +111,7 @@ test.describe('Layout with pre-rendered data', () => {
     page,
   }) => {
     data.settings.nodeSpacing = { horizontal: 20 };
+    data.settings.equalLaneWidths = false; // an older file has the widths of before that setting
     data.settings.prerenderMetadata.fingerprint = '43acf37b'; // as the older generator made it
     await loadDashboard(page, data);
     await page.evaluate((d) => window.dashboard.setData(d), data);
@@ -121,6 +122,7 @@ test.describe('Layout with pre-rendered data', () => {
     page,
   }) => {
     data.settings.nodeSpacing = { horizontal: 20 };
+    data.settings.equalLaneWidths = false; // an older file has the widths of before that setting
     data.settings.prerenderMetadata.fingerprint = '43acf37b'; // as the older generator made it
     data.settings.showCenterMark = false;
     const baked = data.nodes[0].prerender;

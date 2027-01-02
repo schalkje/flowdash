@@ -1,8 +1,9 @@
-import BaseNode from './nodeBase.js';
+import BaseNode, { restoreOwnWidth } from './nodeBase.js';
 import { getTextWidth } from './utils.js';
 
 export default class RectangularNode extends BaseNode {
   constructor(nodeData, parentElement, settings, parentNode = null) {
+    restoreOwnWidth(nodeData);
     if (!nodeData.height) nodeData.height = 20;
 
     // Ensure layout is an object, not a string
@@ -200,15 +201,36 @@ export default class RectangularNode extends BaseNode {
     this.addTooltip(text);
   }
 
+  /** The width this node needs for its label. */
+  widthForLabel() {
+    const { layoutMode, width, minimumWidth = 60, initialWidth = 150 } = this.data.layout ?? {};
+    const { type, layout } = this.parentNode?.data ?? {};
+    // These keep their width, whatever the label is
+    if (layoutMode === 'fixed-size') return width ?? this.getOwnWidth();
+    if (type?.toLowerCase() === 'adapter' && layout?.displayMode === 'role') {
+      return this.getOwnWidth();
+    }
+    const textWidth = getTextWidth(this.data.label) + 20;
+    return Math.max(textWidth, layoutMode === 'auto-size' ? minimumWidth : initialWidth);
+  }
+
   redrawText(label, width) {
     // Update data properties
     if (label !== undefined) this.data.label = label;
-    if (width !== undefined) this.data.width = width;
+    if (width !== undefined) this.setOwnWidth(width);
+
+    // Not on the canvas now, as its container is folded: it is drawn later
+    if (!this.element) {
+      if (label !== undefined) this.setOwnWidth(this.widthForLabel());
+      return;
+    }
 
     // Prerender fast-path: width comes from baked-in prerender data, so any
     // text-based recomputation here would silently overwrite it. Just sync
-    // the DOM rect/label and skip the layout-mode branches.
+    // the DOM rect/label and skip the layout-mode branches. The dashboard calls
+    // this again when it has cleared that data.
     if (this.hasPrerenderData) {
+      (this._redrawAfterPrerender ??= []).push([label, width]);
       this.element
         .select('rect')
         .attr('width', this.data.width)
@@ -243,7 +265,7 @@ export default class RectangularNode extends BaseNode {
       const minimumWidth = this.data.layout?.minimumWidth ?? 60;
       const textWidth = getTextWidth(label);
       const newWidth = Math.max(textWidth + 20, minimumWidth);
-      this.data.width = newWidth;
+      this.setOwnWidth(newWidth);
 
       // Update visual elements directly without triggering simulation
       this.element
@@ -260,7 +282,7 @@ export default class RectangularNode extends BaseNode {
       // For fixed-size, don't change width based on text
       // Use the fixed width from layout
       const fixedWidth = this.data.layout?.width ?? this.data.width;
-      this.data.width = fixedWidth;
+      this.setOwnWidth(fixedWidth);
 
       this.element
         .select('rect')
@@ -274,7 +296,7 @@ export default class RectangularNode extends BaseNode {
       if (label !== undefined) {
         const initialWidth = this.data.layout?.initialWidth ?? 150;
         const textWidth = getTextWidth(label);
-        this.data.width = Math.max(initialWidth, textWidth + 20);
+        this.setOwnWidth(Math.max(initialWidth, textWidth + 20));
       }
 
       this.element
@@ -317,29 +339,28 @@ export default class RectangularNode extends BaseNode {
     // Call parent update first
     super.update();
 
-    // After parent updates connection points using data, correct them using actual DOM size to avoid stale data issues
-    if (this.settings.showConnectionPoints && this.element) {
-      const rectSel = this.element.select('rect');
-      if (!rectSel.empty()) {
-        const width = parseFloat(rectSel.attr('width')) || this.data.width;
-        const height = parseFloat(rectSel.attr('height')) || this.data.height;
-        const connectionPoints = this.computeConnectionPoints(0, 0, width, height);
-        Object.values(connectionPoints).forEach((point) => {
-          const scope = this.connectionPointsGroup || this.element;
-          if (scope) {
-            scope
-              .select(`.connection-point.side-${point.side}`)
-              .attr('cx', point.x)
-              .attr('cy', point.y);
-          }
-        });
-      }
-    }
+    // The parent measures the shape with its border; the points belong on its sides
+    this.placeConnectionPoints();
 
     // Update text if label has changed
     if (this.label && this.data.label !== this.label.text()) {
       this.handleTextUpdate();
     }
+  }
+
+  placeConnectionPoints() {
+    if (!this.settings.showConnectionPoints || !this.element) return;
+    const scope = this.connectionPointsGroup || this.element;
+    const points = this.computeConnectionPoints(0, 0, this.data.width, this.data.height);
+    Object.values(points).forEach(({ side, x, y }) => {
+      // There are `use` elements, placed with x and y, and circles
+      scope
+        .selectAll(`.connection-point.side-${side}`)
+        .attr('x', x)
+        .attr('y', y)
+        .attr('cx', x)
+        .attr('cy', y);
+    });
   }
 
   handleTextUpdate() {
@@ -372,9 +393,9 @@ export default class RectangularNode extends BaseNode {
       const textWidth = getTextWidth(this.data.label);
       const newWidth = Math.max(textWidth + 20, minimumWidth);
 
-      if (newWidth !== this.data.width) {
+      if (newWidth !== this.getOwnWidth()) {
         // Update data width
-        this.data.width = newWidth;
+        this.setOwnWidth(newWidth);
 
         // Update visual elements directly without triggering simulation
         if (this.element) {
@@ -397,7 +418,7 @@ export default class RectangularNode extends BaseNode {
     } else if (layoutMode === 'fixed-size') {
       // For fixed-size, use exact width from layout and truncate text
       const fixedWidth = this.data.layout?.width ?? this.data.width;
-      this.data.width = fixedWidth;
+      this.setOwnWidth(fixedWidth);
       this.truncateTextIfNeeded();
     } else {
       // For default mode, expand if needed but respect initial minimum
@@ -405,8 +426,8 @@ export default class RectangularNode extends BaseNode {
       const textWidth = getTextWidth(this.data.label);
       const newWidth = Math.max(initialWidth, textWidth + 20);
 
-      if (newWidth !== this.data.width) {
-        this.data.width = newWidth;
+      if (newWidth !== this.getOwnWidth()) {
+        this.setOwnWidth(newWidth);
         if (this.element) {
           this.element
             .select('rect')
@@ -428,12 +449,17 @@ export default class RectangularNode extends BaseNode {
     // Ignore collapse requests for non-container nodes
   }
 
+  get fillsLane() {
+    // This mode promises an exact size
+    return this.data.layout?.layoutMode !== 'fixed-size';
+  }
+
   resize(size, forced = false) {
     // Update data properties first
-    if (size.width !== undefined) this.data.width = size.width;
+    if (size.width !== undefined) this.setOwnWidth(size.width);
     if (size.height !== undefined) this.data.height = size.height;
 
-    super.resize(size, forced);
+    super.resize({ width: this.data.width, height: this.data.height }, forced);
 
     // Always update the visual elements
     if (this.element) {
@@ -465,23 +491,7 @@ export default class RectangularNode extends BaseNode {
     }
 
     // Ensure connection points reflect the actual rect size after resize
-    if (this.settings.showConnectionPoints && this.element) {
-      const rectSel = this.element.select('rect');
-      if (!rectSel.empty()) {
-        const width = parseFloat(rectSel.attr('width')) || this.data.width;
-        const height = parseFloat(rectSel.attr('height')) || this.data.height;
-        const connectionPoints = this.computeConnectionPoints(0, 0, width, height);
-        Object.values(connectionPoints).forEach((point) => {
-          const scope = this.connectionPointsGroup || this.element;
-          if (scope) {
-            scope
-              .select(`.connection-point.side-${point.side}`)
-              .attr('cx', point.x)
-              .attr('cy', point.y);
-          }
-        });
-      }
-    }
+    this.placeConnectionPoints();
   }
 
   /**

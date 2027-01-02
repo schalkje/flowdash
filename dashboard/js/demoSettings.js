@@ -50,6 +50,7 @@ export function injectSettingsUI(options) {
             <label><input type="checkbox" id="chkCurved"> Curved edges</label>
             <label><input type="checkbox" id="chkShowEdges" checked> Show edges</label>
             <label><input type="checkbox" id="chkShowInnerZoneRect"> Inner zone rect</label>
+            <label><input type="checkbox" id="chkEqualLaneWidths" checked> Equal lane widths</label>
           </div>
         </div>
         <div class="settings-group is-toggles">
@@ -188,6 +189,8 @@ export function injectSettingsUI(options) {
       'showInnerZoneRect',
       false,
     );
+    document.getElementById('chkEqualLaneWidths').checked =
+      get(settings, 'equalLaneWidths', true) !== false;
     document.getElementById('chkToggleCollapseOnStatusChange').checked = !!get(
       settings,
       'toggleCollapseOnStatusChange',
@@ -254,6 +257,7 @@ export function injectSettingsUI(options) {
     s.curved = document.getElementById('chkCurved').checked;
     s.showEdges = document.getElementById('chkShowEdges').checked;
     s.showInnerZoneRect = document.getElementById('chkShowInnerZoneRect').checked;
+    s.equalLaneWidths = document.getElementById('chkEqualLaneWidths').checked;
     s.toggleCollapseOnStatusChange = document.getElementById(
       'chkToggleCollapseOnStatusChange',
     ).checked;
@@ -322,6 +326,7 @@ export function injectSettingsUI(options) {
     'chkCurved',
     'chkShowEdges',
     'chkShowInnerZoneRect',
+    'chkEqualLaneWidths',
     'chkToggleCollapseOnStatusChange',
     'chkCascadeOnStatusChange',
     'numCurveMargin',

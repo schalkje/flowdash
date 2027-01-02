@@ -5,6 +5,7 @@ This directory contains comprehensive tests and demos for the LaneNode class, wh
 ## Test Structure
 
 ### 1. Basic Lane Tests (`01_basic/`)
+
 - **Purpose**: Basic lane node rendering and functionality
 - **Features**: Single lane node with no children
 - **Tests**: Basic rendering, data structure validation
@@ -12,8 +13,9 @@ This directory contains comprehensive tests and demos for the LaneNode class, wh
 ### 2. Simple Tests (`01_simple-tests/`)
 
 #### 2.1 Default Mode Tests (`01_default-mode/`)
+
 - **Purpose**: Lane with 3 rectangles in default mode
-- **Features**: 
+- **Features**:
   - 3 child rectangle nodes
   - Default layout mode
   - Horizontal centering
@@ -24,6 +26,7 @@ This directory contains comprehensive tests and demos for the LaneNode class, wh
   - Stack child rectangles vertically with proper spacing
 
 #### 2.2 Collapsed Mode Tests (`02_collapsed-mode/`)
+
 - **Purpose**: Lane with 3 rectangles in collapsed mode
 - **Features**:
   - 3 child rectangle nodes (hidden)
@@ -35,6 +38,7 @@ This directory contains comprehensive tests and demos for the LaneNode class, wh
   - Expand lane when clicked
 
 #### 2.3 Auto-Size Labels Tests (`03_auto-size-labels/`)
+
 - **Purpose**: Lane with auto-size labels and dynamic changes
 - **Features**:
   - 3 child nodes with different label lengths
@@ -48,6 +52,7 @@ This directory contains comprehensive tests and demos for the LaneNode class, wh
   - Maintain auto-sizing when labels change
 
 #### 2.4 Fixed-Size Labels Tests (`04_fixed-size-labels/`)
+
 - **Purpose**: Lane with fixed-size labels and dynamic changes
 - **Features**:
   - 3 child nodes with fixed sizes
@@ -61,6 +66,7 @@ This directory contains comprehensive tests and demos for the LaneNode class, wh
   - Maintain fixed sizes when labels change
 
 #### 2.5 Dynamic Addition Tests (`05_dynamic-addition/`)
+
 - **Purpose**: Lane with dynamic node addition functionality
 - **Features**:
   - 1 initial rectangle node
@@ -77,8 +83,9 @@ This directory contains comprehensive tests and demos for the LaneNode class, wh
 ### 3. Nested Tests (`02_nested-tests/`)
 
 #### 3.1 Nested Lane Tests (`07_nested-lanes/`)
+
 - **Purpose**: Lane with 2 nested lanes, each containing 3 elements
-- **Features**: 
+- **Features**:
   - Main lane container with 2 sub-lanes
   - Each sub-lane contains 3 rectangular child elements
   - Proper hierarchical layout management
@@ -89,6 +96,7 @@ This directory contains comprehensive tests and demos for the LaneNode class, wh
   - Test layout consistency across nesting levels
 
 #### 3.2 Nested Collapsed Lane Tests (`08_nested-collapsed/`)
+
 - **Purpose**: Lane with 2 nested lanes, one collapsed with hidden children
 - **Features**:
   - Main lane container with 2 sub-lanes
@@ -101,6 +109,7 @@ This directory contains comprehensive tests and demos for the LaneNode class, wh
   - Test layout consistency with mixed states
 
 #### 3.3 Deep Nesting Tests (`09_deep-nesting/`)
+
 - **Purpose**: Lane with 3 levels of nesting, demonstrating deep hierarchical layout
 - **Features**:
   - 3-level nested structure (Level 1 → Level 2 → Level 3)
@@ -113,9 +122,19 @@ This directory contains comprehensive tests and demos for the LaneNode class, wh
   - Test layout consistency in deep nesting
   - Validate performance with complex hierarchy
 
+#### 3.4 Equal Widths (`10_equal-widths/`)
+
+- **Purpose**: Nodes in a lane that are equally wide, with the options for it
+- **Features**:
+  - Labels of different lengths, nested lanes and other containers in a lane
+  - Switches for `settings.equalLaneWidths` and for `layout.equalWidths` of one lane
+  - Buttons for a longer label and for a wide node in a nested lane
+- **Tests**: `tests/lane-equal-widths.spec.js`
+
 ## Test Coverage
 
 ### Core Functionality Tests
+
 1. **Basic Rendering**: Verify lane nodes render correctly
 2. **Child Management**: Test child node addition, removal, and positioning
 3. **Layout Algorithm**: Test vertical stacking and horizontal centering
@@ -123,12 +142,14 @@ This directory contains comprehensive tests and demos for the LaneNode class, wh
 5. **Collapse/Expand**: Test container collapse and expansion functionality
 
 ### Interactive Tests
+
 1. **Label Changes**: Test dynamic label updates with toggle buttons
 2. **Node Addition**: Test dynamic node addition with buttons
 3. **Layout Updates**: Test layout recalculation after changes
 4. **Size Mode Changes**: Test different size modes (auto-size vs fixed-size)
 
 ### Nested Structure Tests
+
 1. **Basic Nesting**: 2-level nested lane structure
 2. **Mixed States**: Nested lanes with expanded/collapsed combinations
 3. **Deep Nesting**: 3-level complex hierarchical structure
@@ -136,11 +157,13 @@ This directory contains comprehensive tests and demos for the LaneNode class, wh
 ## Test Data Structure
 
 Each demo includes:
+
 - **HTML Demo File**: Interactive demonstration with controls
 - **JavaScript Data File**: Node definitions and configuration
 - **Test Configuration**: Test metadata and expected behaviors
 
 ### Demo Data Structure
+
 ```javascript
 {
   metadata: {
@@ -169,12 +192,15 @@ Each demo includes:
 ## Running Tests
 
 ### Automated Tests
+
 Run the comprehensive test suite:
+
 ```bash
 npm test tests/lane-nodes.spec.js
 ```
 
 ### Manual Testing
+
 1. Open each demo HTML file in a browser
 2. Use the demo controls to test functionality
 3. Verify visual behavior matches expected results
@@ -183,18 +209,21 @@ npm test tests/lane-nodes.spec.js
 ### Test Categories
 
 #### Visual Tests
+
 - Node rendering and visibility
 - Layout positioning and spacing
 - Size calculations and constraints
 - Visual indicators (collapse/expand)
 
 #### Functional Tests
+
 - Child node management
 - Layout algorithm accuracy
 - Dynamic updates and changes
 - Interactive controls
 
 #### Performance Tests
+
 - Large numbers of child nodes
 - Frequent layout updates
 - Memory usage and cleanup
@@ -202,16 +231,19 @@ npm test tests/lane-nodes.spec.js
 ## Expected Behaviors
 
 ### Lane Layout Algorithm
+
 1. **Vertical Stacking**: Children arranged in single vertical column
 2. **Horizontal Centering**: Each child centered within container width
 3. **Automatic Spacing**: Configurable vertical spacing between children
 4. **Dynamic Sizing**: Container height adapts to child content
 
 ### Size Modes
+
 1. **Auto-Size**: Node size adapts to content
 2. **Fixed-Size**: Node size remains constant regardless of content
 
 ### Interactive Features
+
 1. **Label Changes**: Dynamic label updates with size adaptation
 2. **Node Addition**: Dynamic child node addition with layout updates
 3. **Collapse/Expand**: Container state management with child visibility
@@ -257,6 +289,7 @@ npm test tests/lane-nodes.spec.js
 ## Integration with Test Suite
 
 The lane tests are integrated into the main test suite:
+
 - **Test File**: `tests/lane-nodes.spec.js`
 - **Coverage**: All lane functionality and layout modes
 - **Automation**: Playwright-based automated testing

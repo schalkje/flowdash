@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Equal Widths - Lane Demo</title>
+
+    <!-- Standard CSS -->
+    <link rel="stylesheet" href="../../../dashboard/flowdash.css" />
+    <link rel="stylesheet" href="../../../dashboard/flowdash-demo.css" />
+    <style>
+      .demo-controls label {
+        align-self: center;
+        cursor: pointer;
+      }
+    </style>
+
+    <!-- Required Libraries -->
+    <script src="../../../dashboard/libs/d3.min.js"></script>
+    <script src="../../../dashboard/libs/d3-shape.min.js"></script>
+    <script src="../../../dashboard/libs/d3-dag.iife.min.js"></script>
+    <script>
+      window.FLOWDASH_THEME = { default: 'light' };
+    </script>
+    <script src="../../../dashboard/js/themeManager.js"></script>
+    <script defer src="/dashboard/demo-nav.js"></script>
+  </head>
+  <body>
+    <!-- Demo Header -->
+    <header class="demo-header">
+      <h1>Lane Demos</h1>
+      <h2>Equal Widths</h2>
+      <p class="demo-description">
+        Nodes in a lane are as wide as the lane, also in nested lanes. Circles and fixed-size nodes
+        keep their size. Fold a container to see the widths follow.
+      </p>
+
+      <!-- Demo Controls -->
+      <div class="demo-controls">
+        <label><input type="checkbox" id="chkAllLanes" checked /> All lanes (setting)</label>
+        <label><input type="checkbox" id="chkOneLane" checked /> Lane "Labels" (its layout)</label>
+        <button id="labelBtn" type="button">Longer label</button>
+        <button id="nodeBtn" type="button">Add a wide node</button>
+        <button id="resetBtn" type="button">Reset</button>
+      </div>
+    </header>
+
+    <!-- Demo Container -->
+    <div class="demo-container">
+      <svg id="graph" class="canvas"></svg>
+    </div>
+
+    <!-- Demo Information -->
+    <footer class="demo-info">
+      <div class="demo-metadata">
+        <p><strong>For the dashboard:</strong> <code>settings.equalLaneWidths</code></p>
+        <p>
+          <strong>For one lane, goes before the setting:</strong>
+          <code>layout.equalWidths</code>
+        </p>
+      </div>
+    </footer>
+
+    <script type="module">
+      import { demoData } from './js/graphData.js';
+      import flowDashboard from '../../../dashboard/js/index.js';
+      import { injectSettingsUI } from '../../../dashboard/js/demoSettings.js';
+
+      const SHORT = 'Short';
+      const LONG = 'No longer short, but the longest label by far';
+      const WIDE = { id: 'wide', label: 'A new node that is wider than the other nodes' };
+
+      const byId = (id) => document.getElementById(id);
+      const allLanes = byId('chkAllLanes');
+      const oneLane = byId('chkOneLane');
+      const labelBtn = byId('labelBtn');
+      const nodeBtn = byId('nodeBtn');
+      let flowdash;
+
+      // The data for the chosen options
+      function currentData() {
+        const data = structuredClone(demoData);
+        data.settings.equalLaneWidths = allLanes.checked;
+        const lane = data.nodes[0].children.find((child) => child.id === 'rectangles');
+        // Without this option the lane follows the setting
+        if (oneLane.checked !== allLanes.checked) lane.layout = { equalWidths: oneLane.checked };
+        return data;
+      }
+
+      function build(data) {
+        flowdash?.destroy();
+        // The Settings panel can have changed the setting
+        allLanes.checked = data.settings.equalLaneWidths !== false;
+        const lane = data.nodes[0].children.find((child) => child.id === 'rectangles');
+        oneLane.checked = lane.layout?.equalWidths ?? allLanes.checked;
+        labelBtn.textContent = 'Longer label';
+        nodeBtn.textContent = 'Add a wide node';
+        flowdash = new flowDashboard.Dashboard(data);
+        window.flowdash = flowdash;
+        return flowdash.initialize('#graph');
+      }
+
+      injectSettingsUI({
+        containerSelector: 'body',
+        withVariation: false,
+        getBaseData: currentData,
+        buildDashboard: build,
+      });
+
+      // The Settings panel has the same setting, so let that rebuild the dashboard
+      const panelSetting = byId('chkEqualLaneWidths');
+      const rebuild = () => byId('rebuildBtn').click();
+
+      allLanes.addEventListener('change', () => {
+        oneLane.checked = allLanes.checked;
+        panelSetting.checked = allLanes.checked;
+        rebuild();
+      });
+      oneLane.addEventListener('change', rebuild);
+
+      labelBtn.addEventListener('click', async () => {
+        const node = flowdash.main.root.getNode('short');
+        const isLong = node.data.label === LONG;
+        node.redrawText(isLong ? SHORT : LONG);
+        labelBtn.textContent = isLong ? 'Longer label' : 'Shorter label';
+        await flowdash.relayout('short');
+      });
+
+      nodeBtn.addEventListener('click', async () => {
+        const isThere = Boolean(flowdash.main.root.getNode(WIDE.id));
+        nodeBtn.textContent = isThere ? 'Add a wide node' : 'Remove the wide node';
+        if (isThere) await flowdash.removeNode(WIDE.id);
+        else await flowdash.addNode('inner', { ...WIDE, type: 'Node', state: 'Ready' });
+      });
+
+      byId('resetBtn').addEventListener('click', () => {
+        allLanes.checked = true;
+        oneLane.checked = true;
+        panelSetting.checked = true;
+        rebuild();
+      });
+
+      build(currentData());
+    </script>
+  </body>
+</html>

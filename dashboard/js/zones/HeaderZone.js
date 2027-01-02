@@ -276,7 +276,7 @@ export class HeaderZone extends BaseZone {
     }
 
     // Check if we have a cached result and the text hasn't changed
-    const currentText = this.node?.data?.label || this.node?.data?.name || '';
+    const currentText = String(this.node?.data?.label || this.node?.data?.name || '');
     const currentIsContainer = this.node?.isContainer || false;
 
     // Cache key includes text content and container state
@@ -293,7 +293,17 @@ export class HeaderZone extends BaseZone {
       if (this.textElement && typeof this.textElement.node === 'function') {
         // Use getComputedTextLength first (most efficient)
         try {
-          textWidth = this.textElement.node().getComputedTextLength();
+          const drawn = this.textElement.node();
+          if (!drawn.textContent || drawn.textContent === currentText) {
+            textWidth = drawn.getComputedTextLength();
+          } else {
+            // The title is cut off now, so measure the whole text beside it
+            const whole = drawn.cloneNode(false);
+            whole.textContent = currentText;
+            drawn.parentNode.appendChild(whole);
+            textWidth = whole.getComputedTextLength();
+            whole.remove();
+          }
         } catch {
           // Fallback to DOM measurement only if necessary
           const tempElement = this.textElement.node().cloneNode(true);
@@ -440,7 +450,7 @@ export class HeaderZone extends BaseZone {
    * Get fallback minimum width when cache is not available
    */
   _getFallbackMinWidth() {
-    const text = this.node?.data?.label || this.node?.data?.name || '';
+    const text = String(this.node?.data?.label || this.node?.data?.name || '');
     const textWidth = text.length * 8; // Rough approximation
     const leftPadding = this.padding || 0;
     const rightPadding = this.padding || 0;
@@ -464,7 +474,7 @@ export class HeaderZone extends BaseZone {
    * Get current cache key for comparison
    */
   _getCurrentCacheKey() {
-    const currentText = this.node?.data?.label || this.node?.data?.name || '';
+    const currentText = String(this.node?.data?.label || this.node?.data?.name || '');
     const currentIsContainer = this.node?.isContainer || false;
     return `${currentText}|${currentIsContainer}`;
   }
@@ -502,7 +512,7 @@ export class HeaderZone extends BaseZone {
   updateText() {
     if (!this.textElement) return;
 
-    const text = this.node.data.label || this.node.data.name || '';
+    const text = String(this.node.data.label || this.node.data.name || '');
 
     // Clear cache if text content has changed
     if (this._lastTextContent !== text) {

@@ -1,6 +1,7 @@
 import BaseContainerNode from './nodeBaseContainer.js';
 import { getComputedDimensions } from './utils.js';
 import { LayoutManager } from './layoutManager.js';
+import { hasEqualWidths } from './configManager.js';
 
 export default class LaneNode extends BaseContainerNode {
   constructor(nodeData, parentElement, createNode, settings, parentNode = null) {
@@ -110,11 +111,8 @@ export default class LaneNode extends BaseContainerNode {
       visibleChildren.length > 0
         ? Math.max(
             ...visibleChildren.map((node) => {
-              // Let each child report its effective width
-              const effectiveWidth = node.getEffectiveWidth
-                ? node.getEffectiveWidth()
-                : node.data.width;
-              return effectiveWidth;
+              // The width a child needs itself, not the one it got from this lane
+              return node.getOwnWidth();
             }),
           )
         : 0;
@@ -156,6 +154,7 @@ export default class LaneNode extends BaseContainerNode {
       this._isResizing = true;
       try {
         this.resize(newSize);
+        this.fillChildWidths();
         // Notify parent nodes that this node's size has changed
         this.handleDisplayChange();
       } finally {
@@ -165,6 +164,22 @@ export default class LaneNode extends BaseContainerNode {
 
     // Update child positions using zone system
     innerContainerZone.updateChildPositions();
+  }
+
+  /**
+   * Makes the children as wide as the content of this lane, or gives them
+   * their own width back when equal widths are off.
+   */
+  fillChildWidths() {
+    const { left, right } = this.zoneManager.marginZone.getMargins();
+    const width = hasEqualWidths(this.data, this.settings) ? this.data.width - left - right : 0;
+    this.childNodes.forEach((childNode) => childNode.fillWidth(width));
+  }
+
+  // A lane passes the width it gets on to its own children
+  fillWidth(width) {
+    super.fillWidth(width);
+    if (this.element && !this.collapsed && this.zoneManager?.marginZone) this.fillChildWidths();
   }
 
   arrange() {

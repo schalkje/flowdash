@@ -497,15 +497,19 @@ export default class MartNode extends BaseContainerNode {
     }
 
     const newSize = {
-      width: contentWidth + margins.left + margins.right,
+      width: Math.max(
+        this.minimumSize.width,
+        headerZone?.getMinWidth?.() ?? 0,
+        contentWidth + margins.left + margins.right,
+      ),
       height: headerHeight + margins.top + contentHeight + margins.bottom,
     };
 
-    if (newSize.width !== this.data.width || newSize.height !== this.data.height) {
+    if (newSize.width !== this.getOwnWidth() || newSize.height !== this.data.height) {
       this._isResizing = true;
       try {
         this.resize(newSize);
-        if (this.zoneManager) this.zoneManager.resize(newSize.width, newSize.height);
+        if (this.zoneManager) this.zoneManager.resize(this.data.width, this.data.height);
         this.handleDisplayChange();
       } finally {
         this._isResizing = false;

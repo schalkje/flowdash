@@ -28,6 +28,7 @@ export default class LaneNode extends BaseContainerNode {
 ### Layout Strategy
 
 - **Vertical Stacking**: Children arranged in single vertical column
+- **Equal Widths**: Each child is as wide as the content of the lane, see [Equal Widths](#equal-widths)
 - **Horizontal Centering**: Each child centered within container width
 - **Automatic Spacing**: Configurable vertical spacing between children
 - **Dynamic Sizing**: Container height adapts to child content
@@ -230,7 +231,7 @@ innerContainerZone.setLayoutAlgorithm((childNodes, coordinateSystem) => {
 const totalChildHeight = this.childNodes.reduce((sum, node) => sum + node.data.height, 0);
 const totalSpacing =
   this.childNodes.length > 1 ? (this.childNodes.length - 1) * this.nodeSpacing.vertical : 0;
-const maxChildWidth = Math.max(...this.childNodes.map((node) => node.data.width));
+const maxChildWidth = Math.max(...this.childNodes.map((node) => node.getOwnWidth()));
 
 // Get margin zone for size calculations
 const marginZone = this.zoneManager?.marginZone;
@@ -251,6 +252,27 @@ if (marginZone) {
   });
 }
 ```
+
+### Equal Widths
+
+The children of a lane are all equally wide. The lane is as wide as its widest child needs, or wider when its title or the lane around it needs that. The other children then fill the space between its margins.
+
+- **Rectangles** become wider. Their `width`, or the width of their label, is a minimum.
+- **Lanes** become wider too, and so do the nodes in them.
+- **Other containers** (columns, adapters, foundations, marts, groups) get a wider frame, folded and unfolded. What is in them keeps its size and stays centred.
+- **Circles** and nodes with `layoutMode: 'fixed-size'` keep their size.
+
+When the widest child is folded or removed, the lane and its other children become narrower again. To make that possible, each node keeps two widths: `getOwnWidth()` is what it needs itself, and `data.width` is what is drawn.
+
+The [equal widths demo](../../../04_laneNodes/02_nested-tests/10_equal-widths/equal-widths.html) shows this with its options.
+
+`equalLaneWidths: false` in the settings turns this off for the dashboard. `equalWidths` in the `layout` of a lane goes before that setting, for that lane only:
+
+```javascript
+{ id: 'lane-1', type: 'lane', layout: { equalWidths: false }, children: [/* … */] }
+```
+
+After a change of a label with `redrawText()`, call [`dashboard.relayout(nodeId)`](../dynamic-structuring.md) to bring the widths in line, also those of the containers around the lane.
 
 ## Methods
 
@@ -389,6 +411,7 @@ const laneNodeData = {
     // Layout configuration
     type: 'vertical-stack',
     spacing: { vertical: 10 },
+    equalWidths: true, // Children fill the width of the lane (default: the setting equalLaneWidths)
   },
   children: [
     // Child node definitions

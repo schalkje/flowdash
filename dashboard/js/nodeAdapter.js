@@ -492,7 +492,7 @@ export default class AdapterNode extends BaseContainerNode {
       this.resize({ width: collapsedWidth, height: collapsedHeight });
       if (this.zoneManager) {
         try {
-          this.zoneManager.resize(collapsedWidth, collapsedHeight);
+          this.zoneManager.resize(this.data.width, collapsedHeight);
         } catch (error) {
           console.warn(`flowdash: the zones of ${this.id} could not be resized:`, error);
         }
@@ -868,7 +868,7 @@ export default class AdapterNode extends BaseContainerNode {
       };
 
       // Resize if the calculated size is different
-      if (newSize.width !== this.data.width || newSize.height !== this.data.height) {
+      if (newSize.width !== this.getOwnWidth() || newSize.height !== this.data.height) {
         this._isResizing = true;
         try {
           this.resize(newSize);
@@ -915,7 +915,7 @@ export default class AdapterNode extends BaseContainerNode {
       };
 
       // Resize if the calculated size is different
-      if (newSize.width !== this.data.width || newSize.height !== this.data.height) {
+      if (newSize.width !== this.getOwnWidth() || newSize.height !== this.data.height) {
         this._isResizing = true;
         try {
           this.resize(newSize);
@@ -976,7 +976,7 @@ export default class AdapterNode extends BaseContainerNode {
 
       const requiredSize = {
         width: Math.max(
-          this.data.width,
+          this.getOwnWidth(),
           this.minimumSize.width,
           headerMinWidth,
           contentWidth + margins.left + margins.right,
@@ -988,7 +988,7 @@ export default class AdapterNode extends BaseContainerNode {
       };
 
       // Resize if needed
-      if (requiredSize.width !== this.data.width || requiredSize.height !== this.data.height) {
+      if (requiredSize.width !== this.getOwnWidth() || requiredSize.height !== this.data.height) {
         this._isResizing = true;
         try {
           this.resize(requiredSize);
@@ -1052,7 +1052,7 @@ export default class AdapterNode extends BaseContainerNode {
 
     const newSize = {
       width: Math.max(
-        this.data.width,
+        this.getOwnWidth(),
         this.minimumSize.width,
         headerMinWidth,
         contentWidth + margins.left + margins.right,
@@ -1064,14 +1064,14 @@ export default class AdapterNode extends BaseContainerNode {
     };
 
     // Resize container to accommodate all children
-    if (newSize.width !== this.data.width || newSize.height !== this.data.height) {
+    if (newSize.width !== this.getOwnWidth() || newSize.height !== this.data.height) {
       // Set flag to prevent infinite recursion
       this._isResizing = true;
       try {
         this.resize(newSize);
         // Force zones to update after resizing
         if (this.zoneManager) {
-          this.zoneManager.resize(newSize.width, newSize.height);
+          this.zoneManager.resize(this.data.width, this.data.height);
         }
       } finally {
         this._isResizing = false;

@@ -596,7 +596,7 @@ export default class FoundationNode extends BaseContainerNode {
     };
 
     // Only resize if dimensions actually changed
-    if (newSize.width !== this.data.width || newSize.height !== this.data.height) {
+    if (newSize.width !== this.getOwnWidth() || newSize.height !== this.data.height) {
       this._isResizing = true;
       try {
         this.resize(newSize);
@@ -604,7 +604,7 @@ export default class FoundationNode extends BaseContainerNode {
         if (this.zoneManager && !this.zoneManager._resizing) {
           this.zoneManager._resizing = true;
           try {
-            this.zoneManager.resize(newSize.width, newSize.height);
+            this.zoneManager.resize(this.data.width, this.data.height);
           } finally {
             this.zoneManager._resizing = false;
           }

@@ -1,4 +1,4 @@
-import BaseNode, { NodeStatus } from './nodeBase.js';
+import BaseNode, { NodeStatus, restoreOwnWidth } from './nodeBase.js';
 import { getComputedDimensions } from './utils.js';
 import { StatusManager } from './statusManager.js';
 import { GeometryManager } from './geometryManager.js';
@@ -7,6 +7,7 @@ import { ZoneManager } from './zones/index.js';
 
 export default class BaseContainerNode extends BaseNode {
   constructor(nodeData, parentElement, createNode, settings, parentNode = null) {
+    restoreOwnWidth(nodeData);
     nodeData.width ??= 0;
     nodeData.height ??= 0;
     // Seed expandedSize from prerender when available so that later expand()
@@ -154,7 +155,7 @@ export default class BaseContainerNode extends BaseNode {
   }
 
   handleDisplayChange(node = this, propagate = true) {
-    if (this.suspenseDisplayChange) {
+    if (this.suspenseDisplayChange || this.__dashboard?._suspendDisplayChange) {
       return;
     }
 
@@ -171,10 +172,12 @@ export default class BaseContainerNode extends BaseNode {
 
   resize(size, forced = false) {
     // make sure the size of the element doesn't go below minimum size
-    size.width = Math.max(size.width, this.minimumSize.width);
-    size.height = Math.max(size.height, this.minimumSize.height);
+    this._ownWidth = Math.max(size.width, this.minimumSize.width);
+    const width = Math.max(this._ownWidth, this._fillWidth);
+    const height = Math.max(size.height, this.minimumSize.height);
 
-    super.resize(size, forced);
+    super.resize({ width, height }, forced);
+    this.noteOwnWidth();
   }
 
   // resize the node based on a resize of the container and it's child
@@ -278,7 +281,7 @@ export default class BaseContainerNode extends BaseNode {
           const headerMinWidth = headerZone?.getMinWidth?.() ?? 0;
           const headerBuffer = 2; // small extra to avoid tight fit
           const newWidth = Math.max(
-            this.data.width,
+            this.getOwnWidth(),
             this.minimumSize.width,
             widthFromContent,
             headerMinWidth + headerBuffer,
@@ -292,7 +295,7 @@ export default class BaseContainerNode extends BaseNode {
           if (this.zoneManager && !this.zoneManager._resizing) {
             this.zoneManager._resizing = true;
             try {
-              this.zoneManager.resize(newWidth, newHeight);
+              this.zoneManager.resize(this.data.width, newHeight);
             } finally {
               this.zoneManager._resizing = false;
             }
@@ -413,7 +416,7 @@ export default class BaseContainerNode extends BaseNode {
     // Ensure zones reflect the new collapsed dimensions so header/background match text
     if (this.zoneManager) {
       try {
-        this.zoneManager.resize(collapsedWidth, collapsedHeight);
+        this.zoneManager.resize(this.data.width, collapsedHeight);
       } catch (error) {
         console.warn(`flowdash: the zones of ${this.id} could not be resized:`, error);
       }
@@ -612,7 +615,7 @@ export default class BaseContainerNode extends BaseNode {
       };
     } else {
       // Normal mode: calculate minimum size from header zone.
-      const labelText = this.data.label || '';
+      const labelText = String(this.data.label || '');
       const fallbackLabelWidth = labelText.length * 8 + 36;
       const headerZone = this.zoneManager?.headerZone;
       let minHeaderWidth = fallbackLabelWidth;
@@ -647,7 +650,7 @@ export default class BaseContainerNode extends BaseNode {
     // Shape drawing is now handled by ContainerZone in the zone system
 
     // Always initialize children, regardless of collapsed state
-    if (this.data.children && this.data.children.length > 0) {
+    if (this.data.children?.length > 0 || this.childNodes.length > 0) {
       this.initChildren();
     }
 
@@ -705,7 +708,7 @@ export default class BaseContainerNode extends BaseNode {
           if (width > (this.data.width || 0)) {
             const size = { width, height: this.data.height };
             this.resize(size, true);
-            if (this.zoneManager) this.zoneManager.resize(size.width, size.height);
+            if (this.zoneManager) this.zoneManager.resize(this.data.width, this.data.height);
             this.update();
           }
         } catch (error) {
@@ -746,11 +749,17 @@ export default class BaseContainerNode extends BaseNode {
   }
 
   initChildren() {
-    if (!this.data.children || this.data.children.length === 0) {
+    // When this container is drawn again, nodes can have been added or removed
+    const planned = this._hasCreatedChildren ? [] : (this.data.children ?? []);
+    const plannedIds = new Set(planned.map((child) => child.id));
+    const added = this.childNodes.filter((child) => !plannedIds.has(child.id));
+    const children = [...planned, ...added.map((child) => child.data)];
+    this._hasCreatedChildren = true;
+    if (children.length === 0) {
       return;
     }
 
-    if (this.data.children.length == 0) {
+    if (children.length == 0) {
       // no rendering of the children, but this renders a placeholder rect
       const containerWidth =
         this.data.width - this.containerMargin.left - this.containerMargin.right;
@@ -778,7 +787,7 @@ export default class BaseContainerNode extends BaseNode {
         );
       }
 
-      for (const node of this.data.children) {
+      for (const node of children) {
         // Create the childComponent instance based on node type
         let childComponent = this.getNode(node.id);
         if (childComponent == null) {
@@ -796,7 +805,11 @@ export default class BaseContainerNode extends BaseNode {
           childComponent.init(childContainer);
         } else {
           // Child already exists - ensure it's attached to the parent's DOM
-          if (childComponent.element && childContainer) {
+          if (!childComponent.element && !this.collapsed) {
+            // It was added while this container was not drawn
+            childComponent.init(childContainer);
+            childComponent.visible = true;
+          } else if (childComponent.element && childContainer) {
             try {
               const currentParent = childComponent.element.node()?.parentNode;
               const desiredParent = childContainer.node?.();
@@ -816,7 +829,12 @@ export default class BaseContainerNode extends BaseNode {
             innerZone.addChild(childComponent);
           }
         }
-        // Don't call init() on existing children - they're already initialized
+        // Don't call init() on existing children that are drawn - they're already initialized
+      }
+
+      // Nodes that were added before the others were created come last
+      if (planned.length > 0 && added.length > 0) {
+        this.childNodes = this.childNodes.filter((child) => !added.includes(child)).concat(added);
       }
 
       if (this.settings?.isDebug) {
@@ -938,14 +956,14 @@ export default class BaseContainerNode extends BaseNode {
         );
 
         // Only resize if size actually changed to avoid infinite loops
-        const widthDiff = Math.abs(this.data.width - newWidth);
+        const widthDiff = Math.abs(this.getOwnWidth() - newWidth);
         const heightDiff = Math.abs(this.data.height - newHeight);
         if (widthDiff > 1 || heightDiff > 1) {
           this.resize({ width: newWidth, height: newHeight }, true);
           if (this.zoneManager && !this.zoneManager._resizing) {
             this.zoneManager._resizing = true;
             try {
-              this.zoneManager.resize(newWidth, newHeight);
+              this.zoneManager.resize(this.data.width, newHeight);
             } finally {
               this.zoneManager._resizing = false;
             }
@@ -1240,7 +1258,23 @@ export default class BaseContainerNode extends BaseNode {
     }
   }
 
-  applyMinimumSize() {
+  /** Takes a changed title into account in the smallest size of this container. */
+  refreshMinimumWidth() {
+    const headerZone = this.zoneManager?.headerZone;
+    if (!headerZone) return;
+    // Drawing a new title clears its measured width, so draw it before measuring
+    headerZone.updateText();
+    this.clearHeaderWidthCache?.();
+    headerZone.recalculateMinWidth();
+    // Loading cannot measure yet and starts from an estimate; the layout adds the
+    // measured width. Do the same, so that the size is that of a container that is
+    // loaded with this title.
+    this.minimumSize.width = headerZone._getFallbackMinWidth();
+    this.minimumSize.height = headerZone.getHeaderHeight();
+    this.applyMinimumSize(this.minimumSize.height);
+  }
+
+  applyMinimumSize(referenceHeight = this.data.height) {
     if (this.minimumSize.width < this.data.layout.minimumSize.width)
       this.minimumSize.width = this.data.layout.minimumSize.width;
     if (this.minimumSize.height < this.data.layout.minimumSize.height)
@@ -1254,8 +1288,7 @@ export default class BaseContainerNode extends BaseNode {
         ? this.settings.divRatio
         : 16 / 9;
 
-    // Use current node data.height as reference; avoid undefined "this.height"
-    const currentHeight = this.data.height || this.minimumSize.height || 1;
+    const currentHeight = referenceHeight || this.minimumSize.height || 1;
 
     if (this.minimumSize.width / currentHeight > ratio) {
       this.minimumSize.height = this.minimumSize.width / ratio;

@@ -166,6 +166,12 @@ The Dashboard uses a comprehensive settings system managed by `ConfigManager`. S
       horizontal: 20,  // Horizontal spacing between nodes (in pixels)
       vertical: 10     // Vertical spacing between nodes (in pixels)
     },
+
+    // Type: boolean
+    // Default: true
+    // Description: All nodes in a lane are as wide as the content of the lane, nested lanes included.
+    //              A lane can differ with layout.equalWidths.
+    equalLaneWidths: true,
     divRatio: null,                     // Aspect ratio (auto-calculated from container if not specified)
 
     // Styling (optional overrides)
@@ -416,6 +422,8 @@ containerMargin: { top: 8, right: 8, bottom: 8, left: 8 }
 ```javascript
 nodeSpacing: { horizontal: 20, vertical: 10 }
 ```
+
+**`equalLaneWidths`** - All nodes in a lane are equally wide (default: `true`). `false` lets each node keep the width it needs itself. `layout.equalWidths` on a lane goes before this setting, for that lane only. See [LaneNode](nodes/lane-node.md#equal-widths) for what becomes wider and what does not.
 
 **`divRatio`** - Aspect ratio of the container. Usually auto-calculated from the container dimensions.
 

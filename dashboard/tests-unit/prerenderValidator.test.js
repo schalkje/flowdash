@@ -132,3 +132,41 @@ describe('validatePrerenderFreshness: data without a fingerprint', () => {
     expect(isFresh({ nodes: [], edges: [], settings: { prerenderMetadata: {} } })).toBe(true);
   });
 });
+
+describe('fingerprint: lanes with equal widths', () => {
+  const made = (type, layout, settings = {}) => ({
+    nodes: [{ id: 'root', type, ...(layout && { layout }), children: [{ id: 'a' }] }],
+    edges: [],
+    settings,
+  });
+  // What the fingerprint was before lanes made their nodes equally wide
+  const earlier = computeFingerprint(made('Columns'));
+
+  it('differs from an earlier file when a lane has equal widths', () => {
+    expect(computeFingerprint(made('Lane'))).not.toBe(earlier);
+    expect(computeFingerprint(made('lane'))).toBe(computeFingerprint(made('Lane')));
+  });
+
+  it('is the same as in an earlier file when they are off', () => {
+    expect(computeFingerprint(made('Lane', null, { equalLaneWidths: false }))).toBe(earlier);
+    expect(computeFingerprint(made('Lane', { equalWidths: false }))).toBe(earlier);
+  });
+
+  it('does not change when the default is written out', () => {
+    expect(computeFingerprint(made('Lane', null, { equalLaneWidths: true }))).toBe(
+      computeFingerprint(made('Lane')),
+    );
+  });
+
+  it('does not accept a file without a fingerprint, unless they are off', () => {
+    expect(isFresh(made('Lane'))).toBe(false);
+    expect(isFresh(withSettings(made('Lane'), { prerenderMetadata: {} }))).toBe(false);
+    expect(isFresh(made('Lane', null, { equalLaneWidths: false }))).toBe(true);
+    expect(isFresh(made('Columns'))).toBe(true);
+  });
+
+  it('notices a lane that turns them on by itself', () => {
+    const settings = { equalLaneWidths: false };
+    expect(computeFingerprint(made('Lane', { equalWidths: true }, settings))).not.toBe(earlier);
+  });
+});

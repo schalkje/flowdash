@@ -15,7 +15,7 @@ import {
   leaveMinimapSettings,
   readMinimapSettings,
 } from './minimapSettings.js';
-import { NodeStatus, VALIDATION_STATES } from './nodeBase.js';
+import { NodeStatus, VALIDATION_STATES, restoreOwnWidth } from './nodeBase.js';
 import { VALIDATION_BASELINE_STYLES, VALIDATION_LOUD_STYLES } from './validationIndicators.js';
 import { computeFingerprint, validatePrerenderFreshness } from './prerenderValidator.js';
 
@@ -76,6 +76,7 @@ const CHANGING_ASYNC_METHODS = [
   'addNode',
   'batch',
   'panToBounds',
+  'relayout',
   'removeEdge',
   'removeNode',
   'revealNode',
@@ -356,7 +357,7 @@ export class Dashboard {
       // Once-per-load warning. Hard-fail behind a setting can be added later
       // (e.g. settings.prerenderStrict === true).
       console.warn(
-        `flowdash: prerender data is stale and will not be used (fingerprint ${result.actual} vs expected ${result.expected}). Generate the prerender JSON again from its source data to silence this warning.`,
+        `flowdash: prerender data is stale and will not be used (${result.expected ? `fingerprint ${result.actual} vs expected ${result.expected}` : 'it has no fingerprint, and lanes now make their nodes equally wide'}). Generate the prerender JSON again from its source data to silence this warning.`,
       );
       return false;
     }
@@ -458,12 +459,26 @@ export class Dashboard {
 
     this._debugLog('🧹 Clearing pre-render data after initial load');
 
+    // Containers around a node that got another size while loading, for example
+    // because its status folded it. They kept their pre-rendered layout until now.
+    // The same goes for containers that were changed right after loading.
+    const outdated = new Set(this._layoutsAfterPrerender);
+    this._layoutsAfterPrerender = null;
+
+    const relabelled = []; // their new labels have not been measured yet
+
     // Clear from all nodes recursively
     const clearNodeData = (node) => {
+      const { prerender, width, height } = node.data;
+      const isSame = prerender && prerender.width === width && prerender.height === height;
+      if (node._hasPrerenderData && !isSame && node.parentNode) outdated.add(node.parentNode);
+
       if (node.data.prerender) {
         delete node.data.prerender;
       }
       node._hasPrerenderData = false;
+      if (node._redrawAfterPrerender) relabelled.push([node, node._redrawAfterPrerender]);
+      node._redrawAfterPrerender = null;
 
       // Clear pre-render mode from zone manager and zones
       if (node.zoneManager) {
@@ -483,6 +498,16 @@ export class Dashboard {
     };
 
     clearNodeData(this.main.root);
+    for (const [node, calls] of relabelled) calls.forEach((args) => node.redrawText(...args));
+    if (outdated.size > 0) {
+      // No title has been measured yet, and the layout depends on their widths
+      const measureTitles = (node) => {
+        node.zoneManager?.headerZone?.recalculateMinWidth?.();
+        node.childNodes?.forEach(measureTitles);
+      };
+      measureTitles(this.main.root);
+      this._layOutAgain(outdated);
+    }
 
     // Clear from all edges
     if (this.data.edges) {
@@ -1864,12 +1889,15 @@ export class Dashboard {
     }
     this._assertIdAvailable(nodeData?.id, 'addNode');
 
-    const innerZone =
-      parent.zoneManager?.innerContainerZone ||
-      parent.zoneManager?.ensureInnerContainerZone?.() ||
-      null;
+    // In a folded container the node is only drawn when that is unfolded
+    const isDrawn = Boolean(parent.element) && !parent.collapsed;
+    const innerZone = isDrawn
+      ? parent.zoneManager?.innerContainerZone ||
+        parent.zoneManager?.ensureInnerContainerZone?.() ||
+        null
+      : null;
     const childContainer = innerZone?.getChildContainer?.() || parent.element;
-    if (!childContainer) {
+    if (isDrawn && !childContainer) {
       throw new Error(`flowdash.addNode: parent ${parentId} has no child container`);
     }
 
@@ -1883,7 +1911,9 @@ export class Dashboard {
     parent.childNodes.push(node);
     if (innerZone?.addChild) innerZone.addChild(node);
 
-    node.init();
+    if (isDrawn) node.init();
+    else node.visible = false;
+    this._layOutAgain([parent]);
     this._scheduleAfterMutation(parent);
     await this._settle();
     return node;
@@ -1922,6 +1952,7 @@ export class Dashboard {
     // Remove DOM.
     node.element?.remove?.();
 
+    this._layOutAgain([parent]);
     this._scheduleAfterMutation(parent);
     await this._settle();
   }
@@ -1968,6 +1999,27 @@ export class Dashboard {
   }
 
   /**
+   * Lay out a node and the containers around it again, after a change that its size
+   * depends on, such as another label.
+   *
+   * @param {string|number} nodeId
+   * @returns {Promise<void>}
+   */
+  async relayout(nodeId) {
+    const node = this._requireNode(nodeId, 'relayout');
+    if (node.isContainer) {
+      node.refreshMinimumWidth();
+    } else if (node.element) {
+      // Also moves what is at its sides, such as connection points
+      node.resize({ width: node.getOwnWidth(), height: node.data.height }, true);
+    }
+    const container = node.isContainer ? node : node.parentNode || node;
+    this._layOutAgain([container]);
+    this._scheduleAfterMutation(container);
+    await this._settle();
+  }
+
+  /**
    * Coalesce a sequence of mutations into one cascade. Cascades scheduled
    * via _scheduleAfterMutation are deferred until `fn` completes; one final
    * onMainDisplayChange fires for the whole batch. Re-entrant: nested
@@ -1982,11 +2034,14 @@ export class Dashboard {
     }
     this._inBatch = true;
     this._batchPendingRoots = new Set();
+    this._batchPendingLayouts = new Set();
     this._suspendDisplayChange = true;
     try {
       await fn();
     } finally {
       this._inBatch = false;
+      this._layOutAgain(this._batchPendingLayouts);
+      this._batchPendingLayouts = null;
       this._suspendDisplayChange = false;
       const pending = this._batchPendingRoots;
       this._batchPendingRoots = null;
@@ -2017,6 +2072,40 @@ export class Dashboard {
       node.handleDisplayChange?.();
     } catch (error) {
       console.warn(`flowdash: the layout around ${node.id} could not be updated:`, error);
+    }
+  }
+
+  /**
+   * Lay out containers whose children have changed, and each container around
+   * them, as their sizes depend on it. In a batch this waits for the end.
+   * @param {Iterable<object>} containers
+   * @private
+   */
+  _layOutAgain(containers) {
+    if (this._inBatch) {
+      for (const container of containers) this._batchPendingLayouts.add(container);
+      return;
+    }
+    const depths = new Map();
+    const depthOf = (node) => {
+      if (!node) return 0;
+      if (!depths.has(node)) depths.set(node, depthOf(node.parentNode) + 1);
+      return depths.get(node);
+    };
+    for (const container of containers) {
+      depthOf(container);
+      // It keeps its pre-rendered layout until that is cleared, so do it again then
+      if (container.hasPrerenderData) (this._layoutsAfterPrerender ??= new Set()).add(container);
+    }
+
+    // The innermost first, and each of them once
+    for (const [node] of [...depths].sort((a, b) => b[1] - a[1])) {
+      if (!node.element) continue; // in a folded container, which lays it out on unfolding
+      try {
+        node.update(); // also draws the edges between its children again
+      } catch (error) {
+        console.warn(`flowdash: ${node.id} could not be laid out again:`, error);
+      }
     }
   }
 
@@ -2244,6 +2333,7 @@ export class Dashboard {
     const all = root.getAllNodes(false, false);
     this._debugLog(`🔄 reparentNodesByParentIds: Found ${all.length} nodes`);
     const idMap = new Map(all.map((n) => [n.id, n]));
+    const changed = new Set(); // containers that lost or got a node
     const ensureChildAttached = (parent, child) => {
       try {
         this._debugLog(
@@ -2257,6 +2347,8 @@ export class Dashboard {
             `reparentNodesByParentIds: Removing child ${child.id} from prev parent ${prev.id}, index: ${idx}`,
           );
           if (idx >= 0) prev.childNodes.splice(idx, 1);
+          child.fillWidth(0);
+          changed.add(prev);
           // Remove from previous zone listing
           try {
             prev.zoneManager?.innerContainerZone?.removeChild?.(child);
@@ -2265,6 +2357,7 @@ export class Dashboard {
           }
         }
         child.parentNode = parent;
+        changed.add(parent);
         parent.childNodes = parent.childNodes || [];
         if (parent.childNodes.indexOf(child) === -1) {
           this._debugLog(
@@ -2326,6 +2419,7 @@ export class Dashboard {
         ensureChildAttached(target, node);
       }
     }
+    this._layOutAgain(changed);
     // Update top-level after reparenting
     root.update();
   }
@@ -3835,6 +3929,7 @@ export async function generatePrerenderData(
  */
 function copyNodesForDrawing(nodes) {
   const noteOwnSize = (node) => {
+    restoreOwnWidth(node);
     const { width, height } = node;
     node._ownSize = { width, height };
     (node.children || []).forEach(noteOwnSize);
@@ -3887,6 +3982,7 @@ function extractNodePositionsFromTree(rootNode) {
       'width',
       'height',
       '_ownSize',
+      '_laneWidth',
       'expandedSize',
       'layout',
       'prerender',
@@ -3910,6 +4006,10 @@ function extractNodePositionsFromTree(rootNode) {
         width: renderNode.data?.width || nodeData.width || 0,
         height: renderNode.data?.height || nodeData.height || 0,
       };
+
+      // What the node needs itself, when its lane made it wider
+      const ownWidth = renderNode.getOwnWidth();
+      if (ownWidth < enhanced.prerender.width) enhanced.prerender.ownWidth = ownWidth;
 
       // Include calculated minimum size if available (for containers with headers)
       if (renderNode.minimumSize) {

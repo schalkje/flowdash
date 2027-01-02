@@ -29,6 +29,15 @@ export default class GroupNode extends BaseContainerNode {
   }
 
   layoutGroup() {
+    if (this.collapsed) {
+      // A folded group has the size of its title
+      const header = this.zoneManager?.headerZone;
+      this.resize({
+        width: Math.max(this.minimumSize.width, header?.getMinWidth?.() ?? 0),
+        height: Math.max(this.minimumSize.height, header?.getHeaderHeight?.() ?? 10),
+      });
+      return;
+    }
     if (this.childNodes.length === 0) return;
 
     // Use inner container zone when available to center children around (0,0)
@@ -72,7 +81,11 @@ export default class GroupNode extends BaseContainerNode {
       const margins = marginZone.getMargins();
       const headerHeight = headerZone.getHeaderHeight();
       const newSize = {
-        width: Math.max(this.minimumSize.width, contentWidth + margins.left + margins.right),
+        width: Math.max(
+          this.minimumSize.width,
+          headerZone.getMinWidth?.() ?? 0,
+          contentWidth + margins.left + margins.right,
+        ),
         height: Math.max(
           this.minimumSize.height,
           headerHeight + margins.top + contentHeight + margins.bottom,
