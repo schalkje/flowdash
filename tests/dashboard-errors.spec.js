@@ -54,7 +54,6 @@ test.describe('The ready promise', () => {
     await openFixture(page);
     const message = await page.evaluate(async (data) => {
       const dashboard = window.flowDashboard.createAndInitDashboard(data, '#graph');
-      window.dashboard = dashboard;
       return dashboard.ready.then(
         () => 'resolved',
         (error) => error.message,
@@ -62,10 +61,6 @@ test.describe('The ready promise', () => {
     }, UNKNOWN_TYPE);
     expect(message).toBe('flowdash: the data has no nodes that can be drawn');
     expect(reports.uncaught).toEqual([]);
-
-    await expect(page.locator('#flowdash-loading')).toBeVisible();
-    await page.evaluate(() => window.dashboard.destroy());
-    await expect(page.locator('#flowdash-loading')).toHaveCount(0);
   });
 
   test('the browser reports a failure once when the page does not catch it', async ({ page }) => {

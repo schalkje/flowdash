@@ -421,7 +421,7 @@ export class LoadingOverlay {
   hideLoading() {
     console.log('🔴 LoadingOverlay.hideLoading() called');
 
-    if (!this.el) return; // already hidden
+    if (!this.el) return; // nothing is shown
 
     // Calculate total duration and show final message
     let finalMessageDelay = 0;
