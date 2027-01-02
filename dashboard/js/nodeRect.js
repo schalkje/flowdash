@@ -203,7 +203,7 @@ export default class RectangularNode extends BaseNode {
   redrawText(label, width) {
     // Update data properties
     if (label !== undefined) this.data.label = label;
-    if (width !== undefined) this.data.width = width;
+    if (width !== undefined) this.setOwnWidth(width);
 
     // Prerender fast-path: width comes from baked-in prerender data, so any
     // text-based recomputation here would silently overwrite it. Just sync
@@ -243,7 +243,7 @@ export default class RectangularNode extends BaseNode {
       const minimumWidth = this.data.layout?.minimumWidth ?? 60;
       const textWidth = getTextWidth(label);
       const newWidth = Math.max(textWidth + 20, minimumWidth);
-      this.data.width = newWidth;
+      this.setOwnWidth(newWidth);
 
       // Update visual elements directly without triggering simulation
       this.element
@@ -274,7 +274,7 @@ export default class RectangularNode extends BaseNode {
       if (label !== undefined) {
         const initialWidth = this.data.layout?.initialWidth ?? 150;
         const textWidth = getTextWidth(label);
-        this.data.width = Math.max(initialWidth, textWidth + 20);
+        this.setOwnWidth(Math.max(initialWidth, textWidth + 20));
       }
 
       this.element
@@ -428,9 +428,17 @@ export default class RectangularNode extends BaseNode {
     // Ignore collapse requests for non-container nodes
   }
 
+  get fillsLane() {
+    // This mode promises an exact size
+    return this.data.layout?.layoutMode !== 'fixed-size';
+  }
+
   resize(size, forced = false) {
     // Update data properties first
-    if (size.width !== undefined) this.data.width = size.width;
+    if (size.width !== undefined) {
+      this.setOwnWidth(size.width);
+      size.width = this.data.width;
+    }
     if (size.height !== undefined) this.data.height = size.height;
 
     super.resize(size, forced);

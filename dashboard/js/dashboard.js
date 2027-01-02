@@ -1884,6 +1884,7 @@ export class Dashboard {
     if (innerZone?.addChild) innerZone.addChild(node);
 
     node.init();
+    this._layOutAgain(parent);
     this._scheduleAfterMutation(parent);
     await this._settle();
     return node;
@@ -1922,6 +1923,7 @@ export class Dashboard {
     // Remove DOM.
     node.element?.remove?.();
 
+    this._layOutAgain(parent);
     this._scheduleAfterMutation(parent);
     await this._settle();
   }
@@ -1982,11 +1984,14 @@ export class Dashboard {
     }
     this._inBatch = true;
     this._batchPendingRoots = new Set();
+    this._batchPendingLayouts = new Set();
     this._suspendDisplayChange = true;
     try {
       await fn();
     } finally {
       this._inBatch = false;
+      this._batchPendingLayouts.forEach((container) => this._layOutAgain(container));
+      this._batchPendingLayouts = null;
       this._suspendDisplayChange = false;
       const pending = this._batchPendingRoots;
       this._batchPendingRoots = null;
@@ -2017,6 +2022,25 @@ export class Dashboard {
       node.handleDisplayChange?.();
     } catch (error) {
       console.warn(`flowdash: the layout around ${node.id} could not be updated:`, error);
+    }
+  }
+
+  /**
+   * Lay out a container whose children have changed, and then each container
+   * around it, as their sizes depend on it. In a batch this waits for the end.
+   * @private
+   */
+  _layOutAgain(container) {
+    if (this._inBatch) {
+      this._batchPendingLayouts.add(container);
+      return;
+    }
+    for (let node = container; node; node = node.parentNode) {
+      try {
+        node.updateChildren?.();
+      } catch (error) {
+        console.warn(`flowdash: ${node.id} could not be laid out again:`, error);
+      }
     }
   }
 
@@ -3910,6 +3934,10 @@ function extractNodePositionsFromTree(rootNode) {
         width: renderNode.data?.width || nodeData.width || 0,
         height: renderNode.data?.height || nodeData.height || 0,
       };
+
+      // What the node needs itself, when its lane made it wider
+      const ownWidth = renderNode.getOwnWidth();
+      if (ownWidth < enhanced.prerender.width) enhanced.prerender.ownWidth = ownWidth;
 
       // Include calculated minimum size if available (for containers with headers)
       if (renderNode.minimumSize) {

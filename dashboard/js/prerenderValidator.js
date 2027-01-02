@@ -14,7 +14,7 @@
 // therefore do NOT invalidate prerender data — keep the subset small and
 // defensible.
 
-import { ConfigManager, DEFAULT_SETTINGS } from './configManager.js';
+import { ConfigManager, DEFAULT_SETTINGS, hasEqualWidths } from './configManager.js';
 
 // Each with its default: a default means the same layout whether it is written
 // out or left out, so it must not change the outcome of the check.
@@ -41,6 +41,18 @@ function collectNodeIds(nodes) {
   };
   visit(nodes);
   return out;
+}
+
+/**
+ * The ids of the lanes that make their nodes equally wide, sorted. Files made
+ * before lanes did that have none in their fingerprint, so such a file is only
+ * valid for data without these lanes.
+ */
+function equalLaneIds(nodes, settings) {
+  return (Array.isArray(nodes) ? nodes : []).filter(Boolean).flatMap((n) => {
+    const own = String(n.type).toLowerCase() === 'lane' && hasEqualWidths(n, settings);
+    return [...(own ? [String(n.id)] : []), ...equalLaneIds(n.children, settings)];
+  });
 }
 
 /**
@@ -123,8 +135,8 @@ function layoutSettingsAsWritten(settings, written) {
 /**
  * Compute a fingerprint over the inputs that would invalidate prerender data:
  * the set of node IDs, the set of edge IDs (or source/target pairs if no
- * edge.id is present), and the layout-affecting settings that differ from
- * their default.
+ * edge.id is present), the layout-affecting settings that differ from
+ * their default, and the lanes whose nodes are equally wide.
  *
  * The fingerprint is order-stable and small (8 hex chars).
  *
@@ -143,7 +155,13 @@ function fingerprintWith(data, layout) {
   const edgeKeys = (data.edges || [])
     .map((e) => (e && e.id !== undefined ? `e:${e.id}` : `${e?.source}->${e?.target}`))
     .sort();
-  const canonical = JSON.stringify({ nodeIds, edgeKeys, layout });
+  const equalLanes = equalLaneIds(data.nodes, data.settings).sort();
+  const canonical = JSON.stringify({
+    nodeIds,
+    edgeKeys,
+    layout,
+    ...(equalLanes.length > 0 && { equalLanes }),
+  });
   return fnv1aHex(canonical);
 }
 

@@ -79,8 +79,17 @@ export default class BaseNode {
     this.zoneManager = null;
     this._updatingCollapseState = false;
 
+    // In a lane with equal widths a node is drawn wider than it needs itself.
+    // `_ownWidth` is the width it needs, `_fillWidth` the one its lane gives it.
+    this._ownWidth = undefined;
+    this._fillWidth = 0;
+
     // Apply pre-render position if available
     if (nodeData.prerender) {
+      if (nodeData.prerender.ownWidth !== undefined) {
+        this._ownWidth = nodeData.prerender.ownWidth;
+        this._fillWidth = nodeData.prerender.width;
+      }
       this.x = nodeData.prerender.x;
       this.y = nodeData.prerender.y;
       this.data.width = nodeData.prerender.width;
@@ -793,11 +802,60 @@ export default class BaseNode {
   getEffectiveWidth() {
     // Non-containers should ignore collapsed state for effective size
     if (this.isContainer && this.collapsed) {
+      return Math.max(this.getOwnWidth(), this._fillWidth);
+    }
+    return this.data.width;
+  }
+
+  /**
+   * The width this node needs itself, without what its lane adds to it.
+   */
+  getOwnWidth() {
+    if (this.isContainer && this.collapsed) {
       // When collapsed, always use minimumSize, not data.width
       // This ensures we get the correct collapsed size even if data.width hasn't been updated yet
       return this.minimumSize?.width || 20; // Default minimum width
     }
-    return this.data.width;
+    return this._ownWidth ?? this.data.width;
+  }
+
+  /** Sets the width this node needs itself. It is drawn wider when its lane is. */
+  setOwnWidth(width) {
+    this._ownWidth = width;
+    this.data.width = Math.max(width, this._fillWidth);
+  }
+
+  /** Whether this node takes the width of its lane. */
+  get fillsLane() {
+    return this.isContainer;
+  }
+
+  /**
+   * Draw this node with the width its lane gives it, or with the width it
+   * needs itself when that is larger.
+   * @param {number} width - 0 to go back to the own width
+   */
+  fillWidth(width) {
+    if (!this.fillsLane) return;
+
+    const ownWidth = this.getOwnWidth();
+    this._fillWidth = width;
+    if (this.data.width === Math.max(ownWidth, width)) return;
+
+    // Not on the canvas now, as its container is folded: it is drawn later
+    if (!this.element) {
+      this.setOwnWidth(ownWidth);
+      return;
+    }
+
+    // The lane that calls this reports the change, once for all its nodes
+    const suspended = this.suspenseDisplayChange;
+    this.suspenseDisplayChange = true;
+    try {
+      this.resize({ width: ownWidth, height: this.data.height }, true);
+    } finally {
+      this.suspenseDisplayChange = suspended;
+    }
   }
 
   /**

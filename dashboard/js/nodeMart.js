@@ -501,7 +501,7 @@ export default class MartNode extends BaseContainerNode {
       height: headerHeight + margins.top + contentHeight + margins.bottom,
     };
 
-    if (newSize.width !== this.data.width || newSize.height !== this.data.height) {
+    if (newSize.width !== this.getOwnWidth() || newSize.height !== this.data.height) {
       this._isResizing = true;
       try {
         this.resize(newSize);

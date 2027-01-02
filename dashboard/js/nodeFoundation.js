@@ -596,7 +596,7 @@ export default class FoundationNode extends BaseContainerNode {
     };
 
     // Only resize if dimensions actually changed
-    if (newSize.width !== this.data.width || newSize.height !== this.data.height) {
+    if (newSize.width !== this.getOwnWidth() || newSize.height !== this.data.height) {
       this._isResizing = true;
       try {
         this.resize(newSize);

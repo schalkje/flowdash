@@ -361,7 +361,7 @@ export class InnerContainerZone extends BaseZone {
       // This should be the position set by the layout algorithm
       const childX = childNode.x || 0;
       const childY = childNode.y || 0;
-      const childWidth = childNode.data.width;
+      const childWidth = childNode.getOwnWidth();
       const childHeight = childNode.data.height;
 
       // Calculate the bounding box

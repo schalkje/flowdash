@@ -154,7 +154,7 @@ export default class BaseContainerNode extends BaseNode {
   }
 
   handleDisplayChange(node = this, propagate = true) {
-    if (this.suspenseDisplayChange) {
+    if (this.suspenseDisplayChange || this.__dashboard?._suspendDisplayChange) {
       return;
     }
 
@@ -173,6 +173,9 @@ export default class BaseContainerNode extends BaseNode {
     // make sure the size of the element doesn't go below minimum size
     size.width = Math.max(size.width, this.minimumSize.width);
     size.height = Math.max(size.height, this.minimumSize.height);
+
+    this._ownWidth = size.width;
+    size.width = Math.max(size.width, this._fillWidth);
 
     super.resize(size, forced);
   }
@@ -278,7 +281,7 @@ export default class BaseContainerNode extends BaseNode {
           const headerMinWidth = headerZone?.getMinWidth?.() ?? 0;
           const headerBuffer = 2; // small extra to avoid tight fit
           const newWidth = Math.max(
-            this.data.width,
+            this.getOwnWidth(),
             this.minimumSize.width,
             widthFromContent,
             headerMinWidth + headerBuffer,
@@ -292,7 +295,7 @@ export default class BaseContainerNode extends BaseNode {
           if (this.zoneManager && !this.zoneManager._resizing) {
             this.zoneManager._resizing = true;
             try {
-              this.zoneManager.resize(newWidth, newHeight);
+              this.zoneManager.resize(this.data.width, newHeight);
             } finally {
               this.zoneManager._resizing = false;
             }
@@ -413,7 +416,7 @@ export default class BaseContainerNode extends BaseNode {
     // Ensure zones reflect the new collapsed dimensions so header/background match text
     if (this.zoneManager) {
       try {
-        this.zoneManager.resize(collapsedWidth, collapsedHeight);
+        this.zoneManager.resize(this.data.width, collapsedHeight);
       } catch (error) {
         console.warn(`flowdash: the zones of ${this.id} could not be resized:`, error);
       }
@@ -938,14 +941,14 @@ export default class BaseContainerNode extends BaseNode {
         );
 
         // Only resize if size actually changed to avoid infinite loops
-        const widthDiff = Math.abs(this.data.width - newWidth);
+        const widthDiff = Math.abs(this.getOwnWidth() - newWidth);
         const heightDiff = Math.abs(this.data.height - newHeight);
         if (widthDiff > 1 || heightDiff > 1) {
           this.resize({ width: newWidth, height: newHeight }, true);
           if (this.zoneManager && !this.zoneManager._resizing) {
             this.zoneManager._resizing = true;
             try {
-              this.zoneManager.resize(newWidth, newHeight);
+              this.zoneManager.resize(this.data.width, newHeight);
             } finally {
               this.zoneManager._resizing = false;
             }
