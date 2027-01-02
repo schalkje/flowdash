@@ -1,4 +1,5 @@
 // Errors of the library are visible for the page that uses it (#25).
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { FIXTURE_URL, baselineData, loadDashboard } from './helpers/api-hooks.js';
 
@@ -7,6 +8,18 @@ const UNKNOWN_TYPE = { nodes: [{ id: 'a', label: 'A', type: 'NoSuchType' }], edg
 async function openFixture(page) {
   await page.goto(FIXTURE_URL);
   await page.waitForFunction(() => typeof window.buildDashboard === 'function');
+  await page.evaluate(() => {
+    /** Draws a layout change while this dashboard loads, before its zoom is set up. */
+    window.changeLayoutEarly = (dashboard) => {
+      const create = dashboard.createDashboard;
+      dashboard.createDashboard = async function (...args) {
+        await create.apply(this, args);
+        this.main.root = this._dashboardRoot;
+        this.onMainDisplayChange();
+        await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+      };
+    };
+  });
 }
 
 /** The errors that nobody caught, and the warnings and errors in the console. */
@@ -39,21 +52,46 @@ test.describe('The ready promise', () => {
     expect(states).toEqual({ before: false, after: true, drawn: true });
   });
 
-  test('the page can zoom after ready when zoomToRoot is off', async ({ page }) => {
-    await openFixture(page);
-    const zoomed = await page.evaluate(async (data) => {
-      const dashboard = window.flowDashboard.createAndInitDashboard(data, '#graph');
-      const zoom = async () => {
-        dashboard.zoomToNodeById('leaf-a1');
-        await new Promise((resolve) => setTimeout(resolve, 1500));
-        return dashboard.main.transform.k;
-      };
-      await dashboard.ready;
-      return { first: await zoom(), later: await zoom() };
-    }, baselineData());
-    expect(zoomed.first).not.toBe(1);
-    expect(zoomed.first).toBeCloseTo(zoomed.later, 2);
-  });
+  for (const situation of ['', ', also after an early layout change', ', also pre-rendered']) {
+    test(`the page can zoom after ready when zoomToRoot is off${situation}`, async ({ page }) => {
+      const preRendered = situation.includes('pre-rendered');
+      if (preRendered) {
+        // Slow frames: the status rules are still waiting for theirs at `ready`
+        await page.addInitScript(() => {
+          const request = window.requestAnimationFrame;
+          window.requestAnimationFrame = (f) => setTimeout(() => request.call(window, f), 150);
+        });
+      }
+      await openFixture(page);
+      const input = preRendered
+        ? JSON.parse(readFileSync('dashboard/data/dwh-5.prerender.json', 'utf8'))
+        : baselineData();
+      input.settings = { ...input.settings, zoomToRoot: false };
+      const zoomed = await page.evaluate(
+        async ([data, early, wait]) => {
+          const dashboard = new window.flowDashboard.Dashboard(data);
+          if (early) window.changeLayoutEarly(dashboard);
+          dashboard.initialize('#graph');
+          const leaf = (nodes) =>
+            nodes[0].children?.length ? leaf(nodes[0].children) : nodes[0].id;
+          const zoom = async (start) => {
+            start();
+            await new Promise((resolve) => setTimeout(resolve, 1500));
+            return dashboard.main.transform.k;
+          };
+          const id = leaf(data.nodes);
+          await dashboard.ready;
+          if (wait) await dashboard.afterRender();
+          return {
+            node: await zoom(() => dashboard.zoomToNodeById(id)),
+            graph: await zoom(() => dashboard.zoomToRoot()),
+          };
+        },
+        [input, situation.includes('early'), preRendered],
+      );
+      expect(zoomed.node).toBeGreaterThan(zoomed.graph * 1.5);
+    });
+  }
 
   test('loadDashboardFromFile() gives a dashboard with ready', async ({ page }) => {
     await page.route('**/data/small.json', (route) => route.fulfill({ json: baselineData() }));
@@ -131,14 +169,7 @@ test.describe('Errors that do not stop the dashboard', () => {
     await page.evaluate(async (data) => {
       const dashboard = new window.flowDashboard.Dashboard(data);
       window.dashboard = dashboard;
-      const create = dashboard.createDashboard;
-      dashboard.createDashboard = async function (...args) {
-        await create.apply(this, args);
-        this.main.root = this._dashboardRoot;
-        this.onMainDisplayChange();
-        // Until the change is drawn, which is before the zoom is set up
-        await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
-      };
+      window.changeLayoutEarly(dashboard);
       await dashboard.initialize('#graph');
     }, baselineData());
     await expect.poll(async () => (await view()).k).toBeCloseTo(expected.k, 3);

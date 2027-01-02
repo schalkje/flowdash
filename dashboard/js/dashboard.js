@@ -323,7 +323,8 @@ export class Dashboard {
    * @returns {Promise<void>}
    */
   afterRender() {
-    if (this._isDestroyed || (this._hasEmittedSinceInit && !this._displayChangeScheduled)) {
+    const isPending = this._displayChangeScheduled || this._deferredRulesScheduled;
+    if (this._isDestroyed || (this._hasEmittedSinceInit && !isPending)) {
       return Promise.resolve();
     }
     return new Promise((resolve) => {
@@ -1114,7 +1115,9 @@ export class Dashboard {
       await this._yieldToMain();
 
       // Schedule status application after initial render
+      this._deferredRulesScheduled = true;
       requestAnimationFrame(() => {
+        this._deferredRulesScheduled = false;
         if (!this._isDestroyed) this.applyDeferredStatusRules(this.main.root);
       });
     }
@@ -1132,7 +1135,8 @@ export class Dashboard {
     this.main.root.onDisplayChange = () => {
       this.onMainDisplayChange();
     };
-    if (this._displayChangeBeforeZoom) this.onMainDisplayChange();
+    // Now, and not in the next frame, which could undo a zoom of the page after `ready`
+    if (this._displayChangeBeforeZoom && !this._suspendDisplayChange) this._handleDisplayChange();
 
     // Add background double-click handler to zoom to root
     this.setupBackgroundDoubleClick();
