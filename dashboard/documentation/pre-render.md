@@ -65,9 +65,10 @@ When you do generate from an already pre-rendered file that has no sizes on its 
 
 ### Freshness check
 
-`settings.prerenderMetadata.fingerprint` is a hash of the node ids, the edges, and the layout settings `nodeSpacing`, `containerMargin`, `layoutMechanism` and `horizontal`. The dashboard computes it again at load time. When it differs, the data is outdated: the console shows a warning and the data is not used.
+`settings.prerenderMetadata.fingerprint` is a hash of the node ids, the edges, and the layout settings `nodeSpacing`, `containerMargin`, `layoutMechanism` and `horizontal`, and the ids of the lanes that make their nodes [equally wide](nodes/lane-node.md#equal-widths). The dashboard computes it again at load time. When it differs, the data is outdated: the console shows a warning and the data is not used.
 
 - A setting that equals its default does not count, whether it is written out or left out. The order of the keys does not matter. Files made with an earlier version, whose fingerprint covers the settings exactly as written, stay valid.
+- A file made before lanes made their nodes equally wide holds other widths. It is outdated when it has a lane that does so: generate it again. It stays valid with `equalLaneWidths: false`.
 - Data without a fingerprint is accepted.
 - Changes that keep the ids the same, such as another label or node type, are not detected. Generate the file again after such a change.
 

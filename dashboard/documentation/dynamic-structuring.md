@@ -34,6 +34,7 @@ Adds `nodeData` as a child of the container with id `parentId`.
 - `parentId` must reference an existing **container** node. Non-container parents throw.
 - `nodeData.id` must be unique across the entire tree. Duplicate ids throw.
 - `nodeData.type` must be a registered node type (`'Lane'`, `'Columns'`, `'Adapter'`, `'Foundation'`, `'Mart'`, `'Group'`, `'Node'`, `'Circle'`, …). The lookup is case-insensitive.
+- The container, and each container around it, is laid out again.
 - The created `Node` is returned for the caller to attach handlers (`onClick`, `onDblClick`) or read state.
 
 ### `removeNode(nodeId) → Promise<void>`
@@ -41,6 +42,7 @@ Adds `nodeData` as a child of the container with id `parentId`.
 Removes the node with the given id and the entire subtree below it.
 
 - Detaches every edge incident to any descendant — both incoming and outgoing — before unparenting.
+- The container it was in, and each container around that, is laid out again.
 - Removing the root throws.
 - Removing a non-existent id throws.
 
@@ -66,7 +68,7 @@ Coalesces a sequence of mutations so they trigger one cascade at the end instead
 - `fn` may be sync or async.
 - Re-entrant: nested `batch` calls join the outer batch — only the outermost call flushes.
 - During a batch, `_suspendDisplayChange` is set, so cascades scheduled by individual mutations are deferred.
-- After `fn` resolves: `handleDisplayChange()` fires once on each root that received a mutation, then a single `onMainDisplayChange()` runs.
+- After `fn` resolves, each container that got or lost a node is laid out again, with the containers around it. Then `handleDisplayChange()` fires once on each root that received a mutation, then a single `onMainDisplayChange()` runs.
 
 ## Error model
 

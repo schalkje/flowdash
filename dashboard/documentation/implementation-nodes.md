@@ -526,6 +526,7 @@ The child positioning system determines how child nodes are arranged within the 
 - Children are arranged in a single vertical column
 - Each child is positioned below the previous child
 - Vertical spacing is applied between children using `nodeSpacing.vertical`
+- Children are equally wide and fill the container, except circles and `fixed-size` nodes (see [LaneNode](nodes/lane-node.md#equal-widths))
 - Children are centered horizontally within the container
 
 **Position Calculation:**
