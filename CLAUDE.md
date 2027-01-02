@@ -94,7 +94,7 @@ Every container node delegates layout to a `ZoneManager` (`js/zones/`) composed 
 
 ### Status system
 
-Defined in `nodeBase.js` as `NodeStatus`: `UNDETERMINED`, `UNKNOWN`, `READY`, `UPDATING`, `DELAYED`, `ERROR`, `UPDATED`, `SKIPPED`, `WARNING`, `DISABLED`. Status changes can cascade and trigger auto-collapse, gated by `settings.toggleCollapseOnStatusChange` and `settings.cascadeOnStatusChange`. See `dashboard/documentation/state.md` for the transition diagram.
+Defined in `nodeBase.js` as `NodeStatus`: `UNDETERMINED`, `UNKNOWN`, `READY`, `UPDATING`, `DELAYED`, `LATE`, `ERROR`, `UPDATED`, `SKIPPED`, `WARNING`, `DISABLED`. Status changes can cascade and trigger auto-collapse, gated by `settings.toggleCollapseOnStatusChange` and `settings.cascadeOnStatusChange`. See `dashboard/documentation/state.md` for the transition diagram.
 
 ### Pre-render fast path
 

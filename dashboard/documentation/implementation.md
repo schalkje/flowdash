@@ -102,6 +102,7 @@ Nodes support a comprehensive status system:
 - `Updated` - Node has been updated successfully
 - `Skipped` - Node update was skipped
 - `Delayed` - Node update is delayed
+- `Late` - Node is late; drawn like `Unknown`, with a red border and label
 - `Warning` - Node has warnings
 - `Error` - Node has errors
 

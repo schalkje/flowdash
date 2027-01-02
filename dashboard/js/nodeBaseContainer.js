@@ -133,6 +133,8 @@ export default class BaseContainerNode extends BaseNode {
   }
   set status(value) {
     super.status = value;
+    // The dot in the title bar; a layout is not always needed for a new status
+    this.zoneManager?.headerZone?.updateStatusIndicator();
   }
 
   determineStatusBasedOnChildren() {

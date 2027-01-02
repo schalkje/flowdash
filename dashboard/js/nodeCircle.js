@@ -12,13 +12,23 @@ export default class CircleNode extends BaseNode {
     this.resize({ width: this.data.width, height: this.data.height });
   }
 
+  get status() {
+    return super.status;
+  }
+
+  // The colours of a status are on the shape, so it has to know the status too
+  set status(value) {
+    super.status = value;
+    if (this.shape) this.shape.attr('status', value);
+  }
+
   // Method to render the node using D3
   init(parentElement = null) {
     if (parentElement) this.parentElement = parentElement;
     super.init(parentElement);
 
     // Draw the node shape
-    this.element
+    this.shape = this.element
       .append('circle')
       .attr('class', `${this.data.type} shape`)
       .attr('r', this.data.radius)

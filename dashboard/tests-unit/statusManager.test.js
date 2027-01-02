@@ -10,6 +10,7 @@ vi.mock('../js/nodeBase.js', () => ({
     READY: 'ready',
     UPDATING: 'updating',
     DELAYED: 'delayed',
+    LATE: 'late',
     ERROR: 'error',
     UPDATED: 'updated',
     SKIPPED: 'skipped',
@@ -57,6 +58,22 @@ describe('StatusManager.determineAggregateStatus', () => {
     expect(r).toBe(NodeStatus.ERROR);
   });
 
+  it('puts LATE after DELAYED and before UNKNOWN', () => {
+    const { ERROR, WARNING, DELAYED, LATE, UNKNOWN, UPDATING, READY } = NodeStatus;
+    for (const worse of [ERROR, WARNING, DELAYED]) {
+      expect(StatusManager.determineAggregateStatus([LATE, worse])).toBe(worse);
+      expect(StatusManager.getStatusPriority(worse)).toBeLessThan(
+        StatusManager.getStatusPriority(LATE),
+      );
+    }
+    for (const better of [UNKNOWN, UPDATING, READY]) {
+      expect(StatusManager.determineAggregateStatus([better, LATE])).toBe(LATE);
+      expect(StatusManager.getStatusPriority(better)).toBeGreaterThan(
+        StatusManager.getStatusPriority(LATE),
+      );
+    }
+  });
+
   it('prefers WARNING over DELAYED, UPDATING, READY', () => {
     const r = StatusManager.determineAggregateStatus([
       NodeStatus.READY,
@@ -100,10 +117,11 @@ describe('StatusManager.shouldCollapseOnStatus', () => {
     expect(StatusManager.shouldCollapseOnStatus(NodeStatus.SKIPPED, onSettings)).toBe(true);
   });
 
-  it('does not collapse for ERROR, WARNING, DELAYED, UPDATING, UNKNOWN', () => {
+  it('does not collapse for ERROR, WARNING, DELAYED, LATE, UPDATING, UNKNOWN', () => {
     expect(StatusManager.shouldCollapseOnStatus(NodeStatus.ERROR, onSettings)).toBe(false);
     expect(StatusManager.shouldCollapseOnStatus(NodeStatus.WARNING, onSettings)).toBe(false);
     expect(StatusManager.shouldCollapseOnStatus(NodeStatus.DELAYED, onSettings)).toBe(false);
+    expect(StatusManager.shouldCollapseOnStatus(NodeStatus.LATE, onSettings)).toBe(false);
     expect(StatusManager.shouldCollapseOnStatus(NodeStatus.UPDATING, onSettings)).toBe(false);
     expect(StatusManager.shouldCollapseOnStatus(NodeStatus.UNKNOWN, onSettings)).toBe(false);
   });
@@ -150,10 +168,11 @@ describe('StatusManager.shouldContainerCollapse', () => {
 });
 
 describe('StatusManager.isErrorStatus / isProcessStatus', () => {
-  it('classifies ERROR / WARNING / DELAYED as error statuses', () => {
+  it('classifies ERROR / WARNING / DELAYED / LATE as error statuses', () => {
     expect(StatusManager.isErrorStatus(NodeStatus.ERROR)).toBe(true);
     expect(StatusManager.isErrorStatus(NodeStatus.WARNING)).toBe(true);
     expect(StatusManager.isErrorStatus(NodeStatus.DELAYED)).toBe(true);
+    expect(StatusManager.isErrorStatus(NodeStatus.LATE)).toBe(true);
     expect(StatusManager.isErrorStatus(NodeStatus.READY)).toBe(false);
   });
 

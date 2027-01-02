@@ -604,13 +604,13 @@ export class HeaderZone extends BaseZone {
     const status = this.node.status;
     const statusColors = this.node.settings.statusColors || {};
 
-    // Remove all status classes
-    this.statusIndicator.classed('unknown ready updating updated error warning', false);
+    // Remove the class of the previous status, whichever it was
+    this.statusIndicator.attr('class', 'status-indicator');
 
     if (statusColors[status] && statusColors[status].indicator) {
       // Apply custom indicator color if provided
       this.statusIndicator.attr('fill', statusColors[status].indicator);
-    } else {
+    } else if (status) {
       // Apply CSS status class
       this.statusIndicator.classed(status.toLowerCase(), true);
     }

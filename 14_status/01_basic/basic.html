@@ -50,8 +50,8 @@
     </header>
     <div class="legend">
       States: <code>UNDETERMINED</code> · <code>UNKNOWN</code> · <code>READY</code> ·
-      <code>UPDATING</code> · <code>DELAYED</code> · <code>ERROR</code> · <code>UPDATED</code> ·
-      <code>SKIPPED</code> · <code>WARNING</code> · <code>DISABLED</code>
+      <code>UPDATING</code> · <code>DELAYED</code> · <code>LATE</code> · <code>ERROR</code> ·
+      <code>UPDATED</code> · <code>SKIPPED</code> · <code>WARNING</code> · <code>DISABLED</code>
     </div>
     <div class="status-controls">
       <span style="font-size: 13px">Set <strong>Extract</strong>:</span>
@@ -73,6 +73,7 @@
       <span style="font-size: 13px">Set <strong>Load</strong>:</span>
       <button data-target="load" data-status="Ready">Ready</button>
       <button data-target="load" data-status="Delayed">Delayed</button>
+      <button data-target="load" data-status="Late">Late</button>
       <button data-target="load" data-status="Updated">Updated</button>
       <button data-target="load" data-status="Error">Error</button>
     </div>
@@ -122,9 +123,7 @@
       document.querySelectorAll('[data-target][data-status]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const node = findNodeById(btn.dataset.target);
-          if (node && typeof node.setStatus === 'function') {
-            node.setStatus(btn.dataset.status);
-          }
+          if (node) node.status = btn.dataset.status;
         });
       });
 
@@ -142,11 +141,20 @@
         build(next);
       });
 
-      const STATES = ['Ready', 'Updating', 'Updated', 'Skipped', 'Delayed', 'Error', 'Warning'];
+      const STATES = [
+        'Ready',
+        'Updating',
+        'Updated',
+        'Skipped',
+        'Delayed',
+        'Late',
+        'Error',
+        'Warning',
+      ];
       document.getElementById('randomBtn').addEventListener('click', () => {
         ['extract', 'transform', 'load'].forEach((id) => {
           const node = findNodeById(id);
-          if (node) node.setStatus(STATES[Math.floor(Math.random() * STATES.length)]);
+          if (node) node.status = STATES[Math.floor(Math.random() * STATES.length)];
         });
       });
     </script>

@@ -35,6 +35,57 @@
   --fd-validation-tape-yellow: #ffc400;
   --fd-validation-tape-dark: #0b0a10;
   --fd-validation-text-on-red: #ffffff;
+
+  /* The status Late: neutral, with a red border and label */
+  --fd-status-late: #18172e;
+  --fd-status-late-accent: #ff3366;
+  --fd-status-late-expanded-opacity: 0.5;
+}
+
+/* Late: the same rules as in the base flowdash.css, for a page that loads only this file */
+.shape.shape[status='Late'],
+.collapsed[status='Late'] > .zone-container > .container-shape {
+  fill: var(--fd-status-late) !important;
+  fill-opacity: 1 !important;
+  stroke-opacity: 1 !important;
+}
+
+/* A selected node has the selection border instead */
+:not(.selected) > .shape.shape[status='Late'],
+.collapsed[status='Late'] > .zone-container > .container-shape {
+  stroke: var(--fd-status-late-accent) !important;
+}
+
+.adapter.expanded[status='Late'] > .zone-container > .container-shape,
+.Adapter.expanded[status='Late'] > .zone-container > .container-shape,
+.mart.expanded[status='Late'] > .zone-container > .container-shape,
+.Mart.expanded[status='Late'] > .zone-container > .container-shape,
+.foundation.expanded[status='Late'] > .zone-container > .container-shape,
+.Foundation.expanded[status='Late'] > .zone-container > .container-shape {
+  fill: var(--fd-status-late) !important;
+  fill-opacity: var(--fd-status-late-expanded-opacity) !important;
+  stroke-opacity: 1 !important;
+  stroke: var(--fd-status-late-accent) !important;
+}
+
+/* The dot in the title bar: all that an expanded lane or columns shows of its status */
+.status-indicator.late {
+  fill: var(--fd-status-late-accent) !important;
+}
+
+/* A title bar with a colour of its own would hide the red border, also under the mouse */
+.collapsed[status='Late'] > .zone-header > .header-background.header-background {
+  fill: transparent !important;
+  stroke: none !important;
+}
+
+/* Like their borders, the titles of expanded lanes and columns ignore the status */
+[status='Late'] > .label.label.label,
+.collapsed[status='Late'] > .zone-header > .header-text.header-text,
+:is(.adapter, .Adapter, .mart, .Mart, .foundation, .Foundation).expanded[status='Late']
+  > .zone-header
+  > .header-text.header-text {
+  fill: var(--fd-status-late-accent) !important;
 }
 
 body {
