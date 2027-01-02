@@ -55,6 +55,9 @@
         window.flowdash = flowdash;
       }
 
+      const sel = document.getElementById('variationSelect');
+      sel.value = 'v-shifted2';
+
       injectSettingsUI({
         containerSelector: 'body',
         withVariation: false,
@@ -63,8 +66,6 @@
       });
 
       const variations = ['grid', 'h-shifted', 'v-shifted', 'v-shifted2', 'stair-up', 'stair-down'];
-      const sel = document.getElementById('variationSelect');
-      sel.value = 'v-shifted2';
       sel.addEventListener('change', () => build(makeData({ mode: sel.value })));
       document.getElementById('cycleBtn').addEventListener('click', () => {
         const idx = variations.indexOf(sel.value);

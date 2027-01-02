@@ -495,7 +495,9 @@ export default class AdapterNode extends BaseContainerNode {
       if (this.zoneManager) {
         try {
           this.zoneManager.resize(collapsedWidth, collapsedHeight);
-        } catch {}
+        } catch (error) {
+          console.warn(`flowdash: the zones of ${this.id} could not be resized:`, error);
+        }
       }
       return;
     }

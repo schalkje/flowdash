@@ -40,8 +40,8 @@ module.exports = (env, argv) => {
         new TerserPlugin({
           terserOptions: {
             compress: {
-              // Remove console.log, console.warn, etc. in production
-              drop_console: true,
+              // Keep console.warn and console.error, so that failures show in production
+              drop_console: ['log', 'info', 'debug', 'group', 'groupEnd', 'table'],
               // Remove debugger statements
               drop_debugger: true,
             },

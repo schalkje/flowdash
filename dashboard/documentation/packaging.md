@@ -16,7 +16,7 @@ How to build the `flowdash` bundle and cut a release. The repo has scripts that 
 
 `webpack.config.cjs` (entry `js/index.js`) emits to `dashboard/dist/`:
 
-- `flowdash.min.js` — minified bundle, `library: 'flowdash'`, with a banner `flowdash v<version> | (c) schalken.net | MIT`. **D3 is externalised** (`externals.d3 = 'd3'`); consumers must load D3 themselves.
+- `flowdash.min.js` — minified bundle, `library: 'flowdash'`, with a banner `flowdash v<version> | (c) schalken.net | MIT`. **D3 is externalised** (`externals.d3 = 'd3'`); consumers must load D3 themselves. It prints warnings and errors, and no other console output.
 - `flowdash.min.js.LICENSE.txt` — extracted banner.
 - `vendors.js` — split vendor chunk (from `optimization.splitChunks`).
 

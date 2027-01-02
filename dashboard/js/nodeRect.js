@@ -113,11 +113,6 @@ export default class RectangularNode extends BaseNode {
       (this.connectionPointsGroup || this.element).selectAll('circle.connection-point').remove();
       const width = this.data.width;
       const height = this.data.height;
-      try {
-        if (this.settings.isDebug) {
-          const bbox = this.element?.node()?.getBBox?.();
-        }
-      } catch {}
       const connectionPoints = this.computeConnectionPoints(0, 0, width, height);
       Object.values(connectionPoints).forEach((point) => {
         (this.connectionPointsGroup || this.element)
@@ -328,11 +323,6 @@ export default class RectangularNode extends BaseNode {
       if (!rectSel.empty()) {
         const width = parseFloat(rectSel.attr('width')) || this.data.width;
         const height = parseFloat(rectSel.attr('height')) || this.data.height;
-        try {
-          if (this.settings.isDebug) {
-            const bbox = this.element?.node()?.getBBox?.();
-          }
-        } catch {}
         const connectionPoints = this.computeConnectionPoints(0, 0, width, height);
         Object.values(connectionPoints).forEach((point) => {
           const scope = this.connectionPointsGroup || this.element;
@@ -343,15 +333,6 @@ export default class RectangularNode extends BaseNode {
               .attr('cy', point.y);
           }
         });
-        try {
-          if (this.settings.isDebug && this.element) {
-            const read = (side) => ({
-              side,
-              cx: parseFloat(this.element.select(`.connection-point.side-${side}`).attr('cx')),
-              cy: parseFloat(this.element.select(`.connection-point.side-${side}`).attr('cy')),
-            });
-          }
-        } catch {}
       }
     }
 
@@ -489,11 +470,6 @@ export default class RectangularNode extends BaseNode {
       if (!rectSel.empty()) {
         const width = parseFloat(rectSel.attr('width')) || this.data.width;
         const height = parseFloat(rectSel.attr('height')) || this.data.height;
-        try {
-          if (this.settings.isDebug) {
-            const bbox = this.element?.node()?.getBBox?.();
-          }
-        } catch {}
         const connectionPoints = this.computeConnectionPoints(0, 0, width, height);
         Object.values(connectionPoints).forEach((point) => {
           const scope = this.connectionPointsGroup || this.element;
@@ -504,15 +480,6 @@ export default class RectangularNode extends BaseNode {
               .attr('cy', point.y);
           }
         });
-        try {
-          if (this.settings.isDebug && this.element) {
-            const read = (side) => ({
-              side,
-              cx: parseFloat(this.element.select(`.connection-point.side-${side}`).attr('cx')),
-              cy: parseFloat(this.element.select(`.connection-point.side-${side}`).attr('cy')),
-            });
-          }
-        } catch {}
       }
     }
   }

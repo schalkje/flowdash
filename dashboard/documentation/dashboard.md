@@ -23,6 +23,8 @@ import { createAndInitDashboard } from '../js/dashboard.js';
 const dashboard = createAndInitDashboard(data, '#graph');
 ```
 
+The function returns at once, while the dashboard is still loading. To wait for it, or to catch an error, use [`ready`](#waiting-for-the-dashboard-and-catching-errors).
+
 If you are using the bundled build, initialize according to your bundling setup (examples in `flowdash-bundle.html`).
 
 ## Anatomy
@@ -194,12 +196,33 @@ Styling hooks:
 ## Basic API (high level)
 
 - `createAndInitDashboard(data, mainDivSelector)` → Dashboard instance
-- `dashboard.initialize(mainDivSelector)`
+- `dashboard.initialize(mainDivSelector)` → Promise
+- `dashboard.ready` - The promise of `initialize()`, see [Waiting for the dashboard and catching errors](#waiting-for-the-dashboard-and-catching-errors)
 - `dashboard.destroy()` - Remove the dashboard from the page, see [Removing a dashboard](#removing-a-dashboard)
 - `dashboard.zoomToRoot()` / `dashboard.zoomToNode(node)` / `dashboard.zoomToBoundingBox(bbox)`
 - `dashboard.getSelectedNodes()` / `dashboard.deselectAll()`
 - `dashboard.setNodeClickCallback(callback)` - Register additional click handler
 - `dashboard.updateNodeStatus(nodeId, status)` / `dashboard.updateDatasetStatus(datasetId, status)`
+
+## Waiting for the dashboard and catching errors
+
+`createAndInitDashboard()` and `loadDashboardFromFile()` give you the dashboard before it is drawn. Its `ready` promise tells you when it is:
+
+```javascript
+const dashboard = createAndInitDashboard(data, '#graph');
+try {
+  await dashboard.ready;
+  dashboard.zoomToNodeById('orders');
+} catch (error) {
+  showMessage(`The dashboard could not be loaded: ${error.message}`);
+}
+```
+
+- **Resolves** when the dashboard is drawn, or when `destroy()` stops the loading.
+- **Rejects** with the error when loading fails, for example when the data has no nodes that can be drawn. If nothing catches it, the browser shows it in the console as an uncaught error. The loading message stays on the page; `destroy()` removes it.
+- It is the same promise that `initialize()` returns, and `null` before that is called.
+
+Other errors do not stop the dashboard. When a part of the work fails, such as updating the minimap, or a function of your page throws in `onSizeChange` or `applySettings`, the dashboard goes on and writes a warning or error to the console. Most of them start with `flowdash:`. The production bundle keeps warnings and errors, and leaves out the other output.
 
 ## Removing a dashboard
 

@@ -172,7 +172,9 @@ export default class BaseNode {
           const childStatuses = [];
           collectLeafStatuses(this.childNodes, childStatuses);
           shouldCollapse = StatusManager.shouldContainerCollapse(childStatuses, this.settings);
-        } catch {}
+        } catch (error) {
+          console.warn(`flowdash: the status rule for ${this.id} failed:`, error);
+        }
       } else {
         // Non-container or no children: use simple status check
         shouldCollapse = StatusManager.shouldCollapseOnStatus(value, this.settings);
@@ -192,7 +194,9 @@ export default class BaseNode {
           while (ancestor) {
             try {
               if (ancestor.collapsed) ancestor.collapsed = false;
-            } catch {}
+            } catch (error) {
+              console.warn(`flowdash: ${ancestor.id} could not be expanded:`, error);
+            }
             ancestor = ancestor.parentNode;
           }
         }
@@ -210,11 +214,15 @@ export default class BaseNode {
           while (ancestor) {
             try {
               if (ancestor.collapsed) ancestor.collapsed = false;
-            } catch {}
+            } catch (error) {
+              console.warn(`flowdash: ${ancestor.id} could not be expanded:`, error);
+            }
             ancestor = ancestor.parentNode;
           }
         }
-      } catch {}
+      } catch (error) {
+        console.warn(`flowdash: the status rule for ${this.id} failed:`, error);
+      }
     }
 
     if (this.settings.cascadeOnStatusChange) {
@@ -307,15 +315,13 @@ export default class BaseNode {
       return;
     }
 
-    try {
-      // Check this node's dashboard reference (inherited during init)
-      const dashboard = this.__dashboard;
+    // Check this node's dashboard reference (inherited during init)
+    const dashboard = this.__dashboard;
 
-      // Check suspension - early exit during initialization
-      if (dashboard && dashboard._suspendDisplayChange) {
-        return;
-      }
-    } catch {}
+    // Check suspension - early exit during initialization
+    if (dashboard && dashboard._suspendDisplayChange) {
+      return;
+    }
     if (this.onDisplayChange) {
       this.onDisplayChange();
     } else {
@@ -429,7 +435,9 @@ export default class BaseNode {
           desired.appendChild(this.element.node());
         }
       }
-    } catch {}
+    } catch (error) {
+      console.warn(`flowdash: node ${this.id} could not be moved to its container:`, error);
+    }
     performance.mark(`${perfId}-after-dom-parenting`);
 
     // Performance profiling: Event setup
@@ -475,11 +483,6 @@ export default class BaseNode {
           .attr('x', point.x)
           .attr('y', point.y);
       });
-      try {
-        if (this.settings.isDebug) {
-          const bbox = this.element?.node()?.getBBox?.();
-        }
-      } catch {}
     }
     performance.mark(`${perfId}-after-connection-points`);
 
@@ -558,7 +561,9 @@ export default class BaseNode {
             width = bbox.width;
             height = bbox.height;
           }
-        } catch {}
+        } catch {
+          // A browser can refuse to measure what is not displayed. The size in the data is used.
+        }
       }
       if (this.settings.isDebug) {
       }

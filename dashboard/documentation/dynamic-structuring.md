@@ -11,7 +11,8 @@ The library does **not** ship a streaming subsystem itself — that lives in the
 ```js
 import { createAndInitDashboard } from 'flowdash';
 
-const dashboard = await createAndInitDashboard(initialData, '#graph');
+const dashboard = createAndInitDashboard(initialData, '#graph');
+await dashboard.ready;
 
 // Apply a streaming diff. The library does the layout cascade once, at the
 // end of the batch, instead of once per mutation.

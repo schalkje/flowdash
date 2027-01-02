@@ -43,12 +43,11 @@ export default [
       // The library should not use console.log on production code paths.
       // Diagnostic chatter belongs behind settings.isDebug or the
       // dashboard._debugLog helper.
-      'no-console': ['warn', { allow: ['warn', 'error', 'group', 'groupEnd', 'table'] }],
+      'no-console': ['warn', { allow: ['warn', 'error', 'info', 'group', 'groupEnd', 'table'] }],
       // Allow throwaway args prefixed with `_`.
       'no-unused-vars': ['warn', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
-      // Empty catch blocks are sometimes intentional (e.g. SVG quirks); keep
-      // it as a warning so they're visible but not blocking.
-      'no-empty': ['warn', { allowEmptyCatch: true }],
+      // An empty catch block needs a comment that says why ignoring the error is safe.
+      'no-empty': ['warn', { allowEmptyCatch: false }],
       // The codebase still uses var in places; flagging without forcing.
       'no-var': 'warn',
       'prefer-const': 'warn',

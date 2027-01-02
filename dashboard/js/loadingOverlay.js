@@ -65,7 +65,9 @@ export class LoadingOverlay {
       if (cs && cs.position === 'static') {
         this.hostElement.style.position = 'relative';
       }
-    } catch {}
+    } catch (error) {
+      console.warn('flowdash: the element around the graph could not be styled:', error);
+    }
 
     // Create overlay container
     const container = document.createElement('div');
@@ -419,10 +421,7 @@ export class LoadingOverlay {
   hideLoading() {
     console.log('🔴 LoadingOverlay.hideLoading() called');
 
-    if (!this.el) {
-      console.warn('⚠️ LoadingOverlay.hideLoading() - No element to hide');
-      return;
-    }
+    if (!this.el) return; // already hidden
 
     // Calculate total duration and show final message
     let finalMessageDelay = 0;

@@ -89,15 +89,15 @@
     if (persist) {
       try {
         localStorage.setItem(STORAGE_KEY, themeName);
-      } catch {}
+      } catch {
+        // The browser can block storage. The theme is then not remembered.
+      }
     }
     currentTheme = themeName;
     if (broadcast) {
-      try {
-        window.dispatchEvent(
-          new CustomEvent('flowdash:themechange', { detail: { theme: themeName } }),
-        );
-      } catch {}
+      window.dispatchEvent(
+        new CustomEvent('flowdash:themechange', { detail: { theme: themeName } }),
+      );
     }
     updateUi(themeName);
   }

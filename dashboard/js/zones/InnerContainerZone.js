@@ -277,11 +277,18 @@ export class InnerContainerZone extends BaseZone {
           if (el && el.parentNode !== tgt) {
             try {
               tgt.appendChild(el);
-            } catch {}
+            } catch (error) {
+              console.warn(
+                `flowdash: node ${child.id} could not be moved to its container:`,
+                error,
+              );
+            }
           }
         });
       }
-    } catch {}
+    } catch (error) {
+      console.warn(`flowdash: the children of ${this.node?.id} could not be moved:`, error);
+    }
 
     if (!this.layoutAlgorithm) {
       this.applyDefaultLayout();

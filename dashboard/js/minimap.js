@@ -223,7 +223,9 @@ export class Minimap {
       try {
         const persisted = window.localStorage.getItem(mm.persistence.storageKey);
         if (persisted !== null) mm.collapsed = persisted === 'true';
-      } catch {}
+      } catch {
+        // The browser can block storage. The state is then not remembered.
+      }
     }
     return true;
   }
@@ -287,7 +289,9 @@ export class Minimap {
     try {
       graphContainer.style.position = 'relative';
       graphContainer.style.overflow = 'hidden';
-    } catch {}
+    } catch (error) {
+      console.warn('flowdash: the element around the graph could not be styled:', error);
+    }
 
     // Create or reuse an overlay host that fills the content box (inside padding)
     let overlayHost = d3.select(graphContainer).select(':scope > .zoom-overlay-host');
@@ -314,7 +318,9 @@ export class Minimap {
         .style('bottom', `${padBottom}px`)
         .style('left', `${padLeft}px`)
         .style('pointer-events', 'none');
-    } catch {}
+    } catch (error) {
+      console.warn('flowdash: the minimap could not be placed:', error);
+    }
     this.overlayHost = overlayHost;
 
     // Create cockpit inside the overlay host
@@ -437,7 +443,9 @@ export class Minimap {
             width: this.targetWidthPx,
             height: this.targetHeightPx,
           });
-        } catch {}
+        } catch (error) {
+          console.error('flowdash: onSizeChange threw:', error);
+        }
       }
     });
     // Traditional pin/unpin icon without square background
@@ -635,7 +643,9 @@ export class Minimap {
     ) {
       try {
         window.localStorage.setItem(mm.persistence.storageKey, String(mm.collapsed));
-      } catch {}
+      } catch {
+        // The browser can block storage. The state is then not remembered.
+      }
     }
   }
 
@@ -692,7 +702,9 @@ export class Minimap {
           .style('bottom', `${padBottom}px`)
           .style('left', `${padLeft}px`);
       }
-    } catch {}
+    } catch (error) {
+      console.warn('flowdash: the minimap could not be placed:', error);
+    }
 
     // Size the cockpit DIV and ensure positioning (CSS should handle this, but fallback for reliability)
     const isFullscreen = this.dashboard.main.svg.classed('flowdash-fullscreen');
@@ -1068,7 +1080,9 @@ export class Minimap {
         let bbox = null;
         try {
           bbox = getBoundingBoxRelativeToParent(node.element, this.dashboard.main.container);
-        } catch {}
+        } catch {
+          // A browser can refuse to measure what is not displayed. The size in the data is used.
+        }
         if (!bbox || !isFinite(bbox.width) || !isFinite(bbox.height)) {
           // Fallback to node data when DOM is missing (e.g., collapsed)
           const nx = typeof node.x === 'number' ? node.x : 0;
@@ -1260,28 +1274,26 @@ export class Minimap {
    * Tear down the minimap UI and detach behaviors so it can be reinitialized cleanly
    */
   destroy() {
-    try {
-      if (this._updateTimeout) {
-        clearTimeout(this._updateTimeout);
-        this._updateTimeout = null;
-      }
-      if (this.state?.showTimer) {
-        clearTimeout(this.state.showTimer);
-        this.state.showTimer = null;
-      }
-      if (this.state?.hideTimer) {
-        clearTimeout(this.state.hideTimer);
-        this.state.hideTimer = null;
-      }
-      if (this.state?.wheelTimer) {
-        clearTimeout(this.state.wheelTimer);
-        this.state.wheelTimer = null;
-      }
-      if (this.state?.touchTimer) {
-        clearTimeout(this.state.touchTimer);
-        this.state.touchTimer = null;
-      }
-    } catch {}
+    if (this._updateTimeout) {
+      clearTimeout(this._updateTimeout);
+      this._updateTimeout = null;
+    }
+    if (this.state?.showTimer) {
+      clearTimeout(this.state.showTimer);
+      this.state.showTimer = null;
+    }
+    if (this.state?.hideTimer) {
+      clearTimeout(this.state.hideTimer);
+      this.state.hideTimer = null;
+    }
+    if (this.state?.wheelTimer) {
+      clearTimeout(this.state.wheelTimer);
+      this.state.wheelTimer = null;
+    }
+    if (this.state?.touchTimer) {
+      clearTimeout(this.state.touchTimer);
+      this.state.touchTimer = null;
+    }
 
     try {
       if (this.svg) {
@@ -1300,7 +1312,9 @@ export class Minimap {
       if (this.overlayHost && this.overlayHost.selectAll('*').empty()) {
         this.overlayHost.remove();
       }
-    } catch {}
+    } catch (error) {
+      console.warn('flowdash: the minimap could not be removed:', error);
+    }
 
     // Null out references
     this.cockpit = null;
