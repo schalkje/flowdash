@@ -108,6 +108,24 @@ module.exports = (env, argv) => {
     },
   };
 
+  if (!isProduction) {
+    // Readable code, and console.log works
+    config.optimization.minimize = false;
+    // The reload client comes from node_modules, and must be in the one bundle
+    config.optimization.splitChunks = false;
+    // Serve the repository like `python -m http.server` does, with the bundle from memory
+    config.devServer = {
+      host: 'localhost',
+      static: { directory: path.resolve(__dirname, '..'), watch: false },
+      devMiddleware: { publicPath: '/dashboard/dist/' },
+      open: ['/dashboard/flowdash-bundle.html'],
+      // webpack watches the scripts itself
+      watchFiles: ['*.html', '*.css', 'themes/**/*.css'].map((files) =>
+        path.posix.join(__dirname.replaceAll('\\', '/'), files),
+      ),
+    };
+  }
+
   // Add bundle analyzer plugin when analyzing
   if (isAnalyze) {
     config.plugins.push(
