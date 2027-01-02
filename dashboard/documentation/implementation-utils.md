@@ -14,6 +14,9 @@ Calculates the width of text elements for layout purposes:
 
 ```javascript
 export function getTextWidth(text) {
+  const measured = measuredWidths.get(text);
+  if (measured !== undefined) return measured;
+
   // Create a temporary SVG element
   const svg = d3.select('body').append('svg').attr('class', 'temp-svg');
 
@@ -30,6 +33,9 @@ export function getTextWidth(text) {
   // Remove the temporary SVG element
   svg.remove();
 
+  if (measuredWidths.size === 0) queueMicrotask(() => measuredWidths.clear());
+  measuredWidths.set(text, width);
+
   return width;
 }
 ```
@@ -40,7 +46,7 @@ export function getTextWidth(text) {
 const labelWidth = getTextWidth('node Label');
 ```
 
-**Performance Note:** Creates and removes DOM elements, so use sparingly in performance-critical code.
+**Performance Note:** Measuring adds an element and makes the browser lay out the page. The function therefore keeps each width until the browser gets a turn (a microtask clears them). The styles and fonts cannot change before that, so a change of theme needs no extra step. A text that is measured again in the same turn costs nothing.
 
 ## Bounding Box Calculations
 

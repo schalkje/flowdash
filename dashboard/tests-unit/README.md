@@ -51,6 +51,7 @@ The starting threshold is **50% statements / 40% branches / 50% functions / 50% 
 | `utils.test.js`           | `computeBoundingBox` for centered nodes, defaults, single-node, negatives. (DOM-dependent helpers in `utils.js` are deferred to integration.)                     |
 | `configManager.test.js`   | `deepMerge` semantics (recurse vs replace, array-as-scalar, no mutation), `mergeWithDefaults` for prod and demo, `validateSettings` aggregation, helper freshness |
 | `devServer.test.js`       | the development server of `npm start` serves the page, and a bundle with the library and the reload client                                                        |
+| `getTextWidth.test.js`    | a text is measured once in a turn of the browser, and again in a later turn                                                                                       |
 | `geometryManager.test.js` | bounding-box, container size with margins, minimum-size fallbacks, position adjustment, edges & center                                                            |
 | `statusManager.test.js`   | aggregate-status priority, special SKIPPED+UPDATED → UPDATED case, DISABLED filtering, collapse rules, classification helpers                                     |
 
@@ -59,5 +60,5 @@ The starting threshold is **50% statements / 40% branches / 50% functions / 50% 
 - `forceBoundary.js` — the function is defined but never `export`ed (likely loaded as a global script in a non-module context). Cannot be unit-tested via ESM until it is converted to an export. Tracked as a follow-up in [`/docs/improvement-plan.md`](../../docs/improvement-plan.md).
 - `forceRectCollide.js` — depends on `d3.quadtree`. Testing it needs jsdom (not installed) and d3, in a follow-up if needed; for now, integration coverage via Playwright suffices.
 - `utilPath.js`'s `generateEdgePath` / `getZoneTransforms` — depend on live node objects with their own methods.
-- `utils.js`'s `getTextWidth`, `getRelativeBBox`, `getBoundingBoxRelativeToParent` — DOM-dependent.
+- `utils.js`'s `getRelativeBBox`, `getBoundingBoxRelativeToParent` — DOM-dependent.
 - All node classes (`nodeBase`, `nodeRect`, `nodeAdapter`, etc.) — these construct DOM via d3 and are covered by Playwright.
