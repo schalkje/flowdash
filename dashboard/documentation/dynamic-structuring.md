@@ -63,7 +63,7 @@ Removes an edge identified either by its `id` or by an exact `{source, target}` 
 
 ### `relayout(nodeId) → Promise<void>`
 
-Lays out the containers around a node again. Call it after a change that the size of the node depends on, such as another label:
+Lays out a node and the containers around it again. Call it after a change that the size of the node depends on, such as another label. For a container, change `data.label` first; for a rectangle, call `redrawText()`:
 
 ```js
 node.redrawText('A longer label');

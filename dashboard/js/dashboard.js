@@ -1987,7 +1987,7 @@ export class Dashboard {
   }
 
   /**
-   * Lay out the containers around a node again, after a change that its size
+   * Lay out a node and the containers around it again, after a change that its size
    * depends on, such as another label.
    *
    * @param {string|number} nodeId
@@ -1995,7 +1995,8 @@ export class Dashboard {
    */
   async relayout(nodeId) {
     const node = this._requireNode(nodeId, 'relayout');
-    const container = node.parentNode || node;
+    if (node.isContainer) node.refreshMinimumWidth();
+    const container = node.isContainer ? node : node.parentNode || node;
     this._layOutAgain([container]);
     this._scheduleAfterMutation(container);
     await this._settle();

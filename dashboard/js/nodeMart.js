@@ -497,7 +497,7 @@ export default class MartNode extends BaseContainerNode {
     }
 
     const newSize = {
-      width: contentWidth + margins.left + margins.right,
+      width: Math.max(this.minimumSize.width, contentWidth + margins.left + margins.right),
       height: headerHeight + margins.top + contentHeight + margins.bottom,
     };
 

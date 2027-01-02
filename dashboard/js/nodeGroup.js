@@ -29,7 +29,8 @@ export default class GroupNode extends BaseContainerNode {
   }
 
   layoutGroup() {
-    if (this.childNodes.length === 0) return;
+    // A folded group has the size of its title
+    if (this.collapsed || this.childNodes.length === 0) return;
 
     // Use inner container zone when available to center children around (0,0)
     const innerContainerZone = this.zoneManager?.innerContainerZone;

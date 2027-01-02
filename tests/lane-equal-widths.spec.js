@@ -333,6 +333,71 @@ test.describe('Equal widths in a lane', () => {
     expect(await widths(page)).toEqual(before);
   });
 
+  test('relayout() of a container follows its own title', async ({ page }) => {
+    const title = `${LONG} ${LONG}`.slice(0, 46);
+    for (const collapsed of [false, true]) {
+      await load(
+        page,
+        data(
+          box('Lane', 'root', [
+            node('a'),
+            box('Lane', 'l', [node('x')], { collapsed }),
+            box('Adapter', 'ad', [], { collapsed }),
+            box('Foundation', 'f', [], { collapsed }),
+            box('Mart', 'm', [], { collapsed }),
+            box('Columns', 'c', [node('y')], { collapsed }),
+            box('Group', 'g', [node('z')], { collapsed }),
+          ]),
+        ),
+      );
+      const before = await widths(page);
+      for (const id of ['l', 'ad', 'f', 'm', 'c', 'g']) {
+        const change = (label) =>
+          page.evaluate(
+            async ([nodeId, text]) => {
+              const { dashboard } = /** @type {any} */ (window);
+              const n = dashboard.main.root.getNode(nodeId);
+              n.data.label = text;
+              await dashboard.relayout(nodeId);
+              const { headerZone } = n.zoneManager;
+              // The measured width is used, not an estimate
+              if (headerZone.getMinWidth() !== n.minimumSize.width) return 'not measured';
+              return headerZone.textElement.node().textContent;
+            },
+            [id, label],
+          );
+        expect(await change(title), id).toBe(title);
+        expect(await notFilling(page)).toEqual([]);
+        expect((await widths(page)).a, id).toBeGreaterThan(before.a);
+        expect(await change(id)).toBe(id);
+        expect(await widths(page), id).toEqual(before);
+      }
+    }
+  });
+
+  test('a folded container stays folded when it gets a node', async ({ page }) => {
+    for (const type of ['Group', 'Lane', 'Columns']) {
+      await load(
+        page,
+        data(box('Lane', 'root', [node('a'), box(type, 'g', [node('g1')], { collapsed: true })])),
+      );
+      const size = () =>
+        page.evaluate(() => {
+          const { data: d } = /** @type {any} */ (window).dashboard.main.root.getNode('g');
+          return [d.width, d.height];
+        });
+      const before = await size();
+      await page.evaluate(() =>
+        /** @type {any} */ (window).dashboard.addNode('g', { id: 'g2', label: 'g2', type: 'Node' }),
+      );
+      await settled(page);
+      expect(await size(), type).toEqual(before);
+      await fold(page, 'g', false);
+      expect(await notFilling(page)).toEqual([]);
+      expect(Object.keys(await widths(page))).toContain('g2');
+    }
+  });
+
   test('a title stays whole when pre-rendered data folds something', async ({ page }) => {
     const done = { state: 'Updated' };
     const small = { layout: { layoutMode: 'auto-size', minimumWidth: 20 } };

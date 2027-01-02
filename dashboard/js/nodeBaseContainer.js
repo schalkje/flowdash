@@ -1243,6 +1243,17 @@ export default class BaseContainerNode extends BaseNode {
     }
   }
 
+  /** Takes a changed title into account in the smallest size of this container. */
+  refreshMinimumWidth() {
+    const headerZone = this.zoneManager?.headerZone;
+    if (!headerZone) return;
+    // Drawing a new title clears its measured width, so draw it before measuring
+    headerZone.updateText();
+    this.clearHeaderWidthCache?.();
+    this.minimumSize.width = headerZone.recalculateMinWidth();
+    this.applyMinimumSize();
+  }
+
   applyMinimumSize() {
     if (this.minimumSize.width < this.data.layout.minimumSize.width)
       this.minimumSize.width = this.data.layout.minimumSize.width;
