@@ -76,12 +76,12 @@
     "/themes/02_theme-overview.html": {
       "phases": {
         "nodeCreation": 100,
-        "nodeInitialization": 2600,
+        "nodeInitialization": 1300,
         "edgeCreation": 200,
         "zoomSetup": 400,
-        "total": 2700
+        "total": 1400
       },
-      "_note": "Showcase page: 6 sections × 10 statuses + role children = 177 nodes (57 containers, 120 leaves, depth 3). Six Workstream C optimizations brought nodeInitialization from ~7.7-13.5s down to a stable ~2.5s (~5× faster than baseline): (1) replaced the redundant expand() call during init with a lean _postInitLayout pass; (2) removed the redundant updateChildren() pass at the end of initChildren; (3) removed the per-container forceUpdateChildPositions setTimeout; (4) ConfigManager.mergeWithDefaults is idempotent so the DEFAULT_SETTINGS deep-merge only runs once per dashboard; (5) nestedCorrection_x/y getters read the cached transformOffset; (6) HeaderZone.getMinWidth() encapsulates the throttled→non-throttled→getSize fallback chain, replacing 12+ duplicated typeof-guarded ternaries across 6 node-type files."
+      "_note": "Showcase page with every status, 121 nodes. Recorded on 2027-01-02 on a busy Snapdragon X1E laptop, in a median of three runs: 8.1 s before and 1.2 s after text widths were kept while the nodes are built (issue 29)."
     }
   },
   "fastPathRatio": {

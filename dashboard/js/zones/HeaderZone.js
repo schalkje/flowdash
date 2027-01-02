@@ -490,29 +490,10 @@ export class HeaderZone extends BaseZone {
   }
 
   /**
-   * Calculate text height based on content
+   * Height of the header text: one line, which the minimum height is made for
    */
   calculateTextHeight() {
-    if (!this.textElement) return this.minHeight;
-
-    const text = this.node.data.label || this.node.data.name || '';
-    if (!text) return this.minHeight;
-
-    try {
-      // Try to create temporary element to measure text height
-      const tempElement = this.textElement.node().cloneNode(true);
-      tempElement.textContent = text;
-      document.body.appendChild(tempElement);
-
-      const textHeight = tempElement.getBoundingClientRect().height;
-      document.body.removeChild(tempElement);
-
-      return Math.max(textHeight, this.minHeight);
-    } catch (error) {
-      // Fallback to minimum height if DOM measurement fails
-      console.warn('Text height measurement failed, using minimum height fallback:', error);
-      return this.minHeight;
-    }
+    return this.minHeight;
   }
 
   /**

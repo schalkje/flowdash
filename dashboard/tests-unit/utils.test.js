@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { computeBoundingBox } from '../js/utils.js';
 
 // computeBoundingBox is a pure function over {x, y, width, height} records.
-// We do NOT exercise getTextWidth / getComputedDimensions / getRelativeBBox here:
+// We do NOT exercise getComputedDimensions / getRelativeBBox here:
 // those touch the DOM via d3.select / getBBox / getCTM and require integration.
 
 describe('computeBoundingBox', () => {

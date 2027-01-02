@@ -14,6 +14,9 @@ Calculates the width of text elements for layout purposes:
 
 ```javascript
 export function getTextWidth(text) {
+  const kept = keptWidths?.get(text);
+  if (kept !== undefined) return kept;
+
   // Create a temporary SVG element
   const svg = d3.select('body').append('svg').attr('class', 'temp-svg');
 
@@ -30,6 +33,8 @@ export function getTextWidth(text) {
   // Remove the temporary SVG element
   svg.remove();
 
+  keptWidths?.set(text, width);
+
   return width;
 }
 ```
@@ -40,7 +45,17 @@ export function getTextWidth(text) {
 const labelWidth = getTextWidth('node Label');
 ```
 
-**Performance Note:** Creates and removes DOM elements, so use sparingly in performance-critical code.
+**Performance Note:** Measuring adds an element and makes the browser lay out the page. While the nodes of a dashboard are built, `keepTextWidths()` keeps each width, so that a text is measured once. At any other time a text is measured again with each call, so a change of theme or font needs no extra step.
+
+### keepTextWidths
+
+**File:** `utils.js`
+
+Runs a function and measures each text only once in that time. The function must not change styles or fonts, and must not wait:
+
+```javascript
+keepTextWidths(() => rootNode.init());
+```
 
 ## Bounding Box Calculations
 
