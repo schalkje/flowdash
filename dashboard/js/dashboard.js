@@ -465,6 +465,8 @@ export class Dashboard {
     const outdated = new Set(this._layoutsAfterPrerender);
     this._layoutsAfterPrerender = null;
 
+    const relabelled = []; // their new labels have not been measured yet
+
     // Clear from all nodes recursively
     const clearNodeData = (node) => {
       const { prerender, width, height } = node.data;
@@ -475,6 +477,8 @@ export class Dashboard {
         delete node.data.prerender;
       }
       node._hasPrerenderData = false;
+      if (node._redrawAfterPrerender) relabelled.push(node);
+      node._redrawAfterPrerender = false;
 
       // Clear pre-render mode from zone manager and zones
       if (node.zoneManager) {
@@ -494,6 +498,7 @@ export class Dashboard {
     };
 
     clearNodeData(this.main.root);
+    relabelled.forEach((node) => node.redrawText(node.data.label));
     if (outdated.size > 0) {
       // No title has been measured yet, and the layout depends on their widths
       const measureTitles = (node) => {
@@ -1884,12 +1889,15 @@ export class Dashboard {
     }
     this._assertIdAvailable(nodeData?.id, 'addNode');
 
-    const innerZone =
-      parent.zoneManager?.innerContainerZone ||
-      parent.zoneManager?.ensureInnerContainerZone?.() ||
-      null;
+    // In a folded container the node is only drawn when that is unfolded
+    const isDrawn = Boolean(parent.element) && !parent.collapsed;
+    const innerZone = isDrawn
+      ? parent.zoneManager?.innerContainerZone ||
+        parent.zoneManager?.ensureInnerContainerZone?.() ||
+        null
+      : null;
     const childContainer = innerZone?.getChildContainer?.() || parent.element;
-    if (!childContainer) {
+    if (isDrawn && !childContainer) {
       throw new Error(`flowdash.addNode: parent ${parentId} has no child container`);
     }
 
@@ -1903,7 +1911,8 @@ export class Dashboard {
     parent.childNodes.push(node);
     if (innerZone?.addChild) innerZone.addChild(node);
 
-    node.init();
+    if (isDrawn) node.init();
+    else node.visible = false;
     this._layOutAgain([parent]);
     this._scheduleAfterMutation(parent);
     await this._settle();
@@ -2091,6 +2100,7 @@ export class Dashboard {
 
     // The innermost first, and each of them once
     for (const [node] of [...depths].sort((a, b) => b[1] - a[1])) {
+      if (!node.element) continue; // in a folded container, which lays it out on unfolding
       try {
         node.update(); // also draws the edges between its children again
       } catch (error) {

@@ -444,6 +444,52 @@ test.describe('Equal widths in a lane', () => {
     expect(moved).toEqual(await sides('b'));
   });
 
+  test('a change in a folded container is there after unfolding', async ({ page }) => {
+    const wide = `${LONG} ${LONG}`;
+    const modes = [{}, { layout: { layoutMode: 'auto-size', minimumWidth: 20 } }];
+    for (const mode of modes) {
+      const source = (label, extra = []) =>
+        data(
+          box('Lane', 'root', [box('Lane', 'l', [node('x', label, mode), ...extra]), node('a')]),
+        );
+      const added = [node('n', 'n'), box('Lane', 'k', [node('kx', wide)])];
+      await load(page, source(wide, added));
+      const expected = await widths(page);
+
+      // Folded itself, or in a folded container
+      for (const folded of ['l', 'root']) {
+        await load(page, source('x'));
+        await fold(page, folded);
+        const before = await page.evaluate(() => document.querySelectorAll('#graph rect').length);
+        await page.evaluate(async ([text, nodes]) => {
+          const { dashboard } = /** @type {any} */ (window);
+          dashboard.main.root.getNode('x').redrawText(text);
+          await dashboard.relayout('x');
+          for (const n of nodes) await dashboard.addNode('l', n);
+        }, /** @type {[string, any[]]} */ ([wide, added]));
+        await settled(page);
+        const now = await page.evaluate(() => document.querySelectorAll('#graph rect').length);
+        expect(now, folded).toBe(before); // nothing is drawn on top of it
+        await fold(page, folded, false);
+        expect(await widths(page), folded).toEqual(expected);
+        expect(await notFilling(page)).toEqual([]);
+      }
+    }
+  });
+
+  test('a removed node stays away after folding around it', async ({ page }) => {
+    await load(
+      page,
+      data(box('Lane', 'root', [box('Lane', 'l', [node('x'), node('wide', LONG)]), node('a')])),
+    );
+    await page.evaluate(() => /** @type {any} */ (window).dashboard.removeNode('wide'));
+    await settled(page);
+    const expected = await widths(page);
+    await fold(page, 'root');
+    await fold(page, 'root', false);
+    expect(await widths(page)).toEqual(expected);
+  });
+
   test('relayout() of a folded container outside a lane follows its title', async ({ page }) => {
     const title = 'A title that is a lot longer';
     for (const type of ['Lane', 'Columns', 'Group', 'Adapter', 'Foundation', 'Mart']) {
@@ -478,6 +524,7 @@ test.describe('Equal widths in a lane', () => {
     const changes = [
       ['addNode', ['in', { id: 'new', label: `${LONG} ${LONG}`, type: 'Node' }]],
       ['removeNode', ['w']],
+      ['redrawText', [`${LONG} ${LONG}`]],
     ];
     for (const [method, args] of changes) {
       const change = async (source_) => {
@@ -492,7 +539,12 @@ test.describe('Equal widths in a lane', () => {
             // The pre-rendered data is cleared in the next frame: make that later
             w.requestAnimationFrame = (f) => w.setTimeout(f, 60);
             await loading;
-            await dashboard[name](...values);
+            if (name === 'redrawText') {
+              dashboard.main.root.getNode('a').redrawText(...values);
+              await dashboard.relayout('a');
+            } else {
+              await dashboard[name](...values);
+            }
             w.requestAnimationFrame = frame;
             await new Promise((r) => setTimeout(r, 400));
             return dashboard.main.root

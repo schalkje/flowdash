@@ -201,15 +201,36 @@ export default class RectangularNode extends BaseNode {
     this.addTooltip(text);
   }
 
+  /** The width this node needs for its label. */
+  widthForLabel() {
+    const { layoutMode, width, minimumWidth = 60, initialWidth = 150 } = this.data.layout ?? {};
+    const { type, layout } = this.parentNode?.data ?? {};
+    // These keep their width, whatever the label is
+    if (layoutMode === 'fixed-size') return width ?? this.getOwnWidth();
+    if (type?.toLowerCase() === 'adapter' && layout?.displayMode === 'role') {
+      return this.getOwnWidth();
+    }
+    const textWidth = getTextWidth(this.data.label) + 20;
+    return Math.max(textWidth, layoutMode === 'auto-size' ? minimumWidth : initialWidth);
+  }
+
   redrawText(label, width) {
     // Update data properties
     if (label !== undefined) this.data.label = label;
     if (width !== undefined) this.setOwnWidth(width);
 
+    // Not on the canvas now, as its container is folded: it is drawn later
+    if (!this.element) {
+      this.setOwnWidth(this.widthForLabel());
+      return;
+    }
+
     // Prerender fast-path: width comes from baked-in prerender data, so any
     // text-based recomputation here would silently overwrite it. Just sync
-    // the DOM rect/label and skip the layout-mode branches.
+    // the DOM rect/label and skip the layout-mode branches. The dashboard calls
+    // this again when it has cleared that data.
     if (this.hasPrerenderData) {
+      this._redrawAfterPrerender = true;
       this.element
         .select('rect')
         .attr('width', this.data.width)

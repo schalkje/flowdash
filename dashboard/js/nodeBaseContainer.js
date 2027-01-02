@@ -650,7 +650,7 @@ export default class BaseContainerNode extends BaseNode {
     // Shape drawing is now handled by ContainerZone in the zone system
 
     // Always initialize children, regardless of collapsed state
-    if (this.data.children && this.data.children.length > 0) {
+    if (this.data.children?.length > 0 || this.childNodes.length > 0) {
       this.initChildren();
     }
 
@@ -749,11 +749,16 @@ export default class BaseContainerNode extends BaseNode {
   }
 
   initChildren() {
-    if (!this.data.children || this.data.children.length === 0) {
+    // When this container is drawn again, nodes can have been added or removed
+    const children = this._hasCreatedChildren
+      ? this.childNodes.map((child) => child.data)
+      : this.data.children;
+    this._hasCreatedChildren = true;
+    if (!children || children.length === 0) {
       return;
     }
 
-    if (this.data.children.length == 0) {
+    if (children.length == 0) {
       // no rendering of the children, but this renders a placeholder rect
       const containerWidth =
         this.data.width - this.containerMargin.left - this.containerMargin.right;
@@ -781,7 +786,7 @@ export default class BaseContainerNode extends BaseNode {
         );
       }
 
-      for (const node of this.data.children) {
+      for (const node of children) {
         // Create the childComponent instance based on node type
         let childComponent = this.getNode(node.id);
         if (childComponent == null) {
@@ -799,7 +804,11 @@ export default class BaseContainerNode extends BaseNode {
           childComponent.init(childContainer);
         } else {
           // Child already exists - ensure it's attached to the parent's DOM
-          if (childComponent.element && childContainer) {
+          if (!childComponent.element && !this.collapsed) {
+            // It was added while this container was not drawn
+            childComponent.init(childContainer);
+            childComponent.visible = true;
+          } else if (childComponent.element && childContainer) {
             try {
               const currentParent = childComponent.element.node()?.parentNode;
               const desiredParent = childContainer.node?.();
@@ -819,7 +828,7 @@ export default class BaseContainerNode extends BaseNode {
             innerZone.addChild(childComponent);
           }
         }
-        // Don't call init() on existing children - they're already initialized
+        // Don't call init() on existing children that are drawn - they're already initialized
       }
 
       if (this.settings?.isDebug) {
