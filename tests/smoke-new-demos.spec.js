@@ -1,9 +1,10 @@
-// Smoke check that the cross-cutting feature demos (12_-17_) and the
-// flagship showcase load without console errors and produce at least one SVG.
+// Smoke check that the cross-cutting feature demos (12_-17_), the flagship
+// showcase and a demo with every kind of child load without console errors and produce at least one SVG.
 // Cheap regression guard against refactors that break a demo's init path.
 import { test, expect } from '@playwright/test';
 
 const PAGES = [
+  '/05_columnsNodes/02_nested-tests/06_mixed-children/mixed-children.html',
   '/12_selection/01_basic/basic.html',
   '/13_zoom/01_basic/basic.html',
   '/14_status/01_basic/basic.html',
