@@ -39,6 +39,22 @@ test.describe('The ready promise', () => {
     expect(states).toEqual({ before: false, after: true, drawn: true });
   });
 
+  test('the page can zoom after ready when zoomToRoot is off', async ({ page }) => {
+    await openFixture(page);
+    const zoomed = await page.evaluate(async (data) => {
+      const dashboard = window.flowDashboard.createAndInitDashboard(data, '#graph');
+      const zoom = async () => {
+        dashboard.zoomToNodeById('leaf-a1');
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        return dashboard.main.transform.k;
+      };
+      await dashboard.ready;
+      return { first: await zoom(), later: await zoom() };
+    }, baselineData());
+    expect(zoomed.first).not.toBe(1);
+    expect(zoomed.first).toBeCloseTo(zoomed.later, 2);
+  });
+
   test('loadDashboardFromFile() gives a dashboard with ready', async ({ page }) => {
     await page.route('**/data/small.json', (route) => route.fulfill({ json: baselineData() }));
     await openFixture(page);

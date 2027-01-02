@@ -212,7 +212,7 @@ Styling hooks:
 const dashboard = createAndInitDashboard(data, '#graph');
 try {
   await dashboard.ready;
-  dashboard.zoomToNodeById('orders');
+  dashboard.updateNodeStatus('orders', 'Updated');
 } catch (error) {
   showMessage(`The dashboard could not be loaded: ${error.message}`);
 }
@@ -220,6 +220,7 @@ try {
 
 - **Resolves** when the dashboard is drawn, or when `destroy()` stops the loading.
 - **Rejects** with the error when loading fails, for example when the data has no nodes that can be drawn. If nothing catches it, the browser shows it in the console as an uncaught error.
+- With `settings.zoomToRoot`, which is the default, the view still moves to the whole graph shortly after `ready`, and replaces a zoom that you start there. To set the view yourself, turn that setting off.
 - It is the same promise that `initialize()` returns, and `null` before that is called.
 
 Other errors do not stop the dashboard. When a part of the work fails, such as updating the minimap, or a function of your page throws in `onSizeChange` or `applySettings`, the dashboard goes on and writes a warning or error to the console. Most of them start with `flowdash:`. The production bundle keeps warnings and errors, and leaves out the other output.
