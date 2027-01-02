@@ -444,6 +444,69 @@ test.describe('Equal widths in a lane', () => {
     expect(moved).toEqual(await sides('b'));
   });
 
+  test('relayout() of a folded container outside a lane follows its title', async ({ page }) => {
+    const title = 'A title that is a lot longer';
+    for (const type of ['Lane', 'Columns', 'Group', 'Adapter', 'Foundation', 'Mart']) {
+      const children = ['Lane', 'Columns', 'Group'].includes(type) ? [node('x')] : [];
+      const source = (label) =>
+        data(box('Columns', 'root', [box(type, 'c', children, { label, collapsed: true })]));
+      const relayout = (label) =>
+        page.evaluate(async (text) => {
+          const { dashboard } = /** @type {any} */ (window);
+          const c = dashboard.main.root.getNode('c');
+          c.data.label = text;
+          await dashboard.relayout('c');
+          return [c.data.width, c.data.height];
+        }, label);
+      await load(page, source(title));
+      const { c: long } = await widths(page);
+      await load(page, source('c'));
+      const { c: short } = await widths(page);
+      expect((await relayout(title))[0], type).toBeCloseTo(long, 0);
+      expect((await relayout('c'))[0], type).toBeCloseTo(short, 0);
+    }
+  });
+
+  test('changes right after loading pre-rendered data are laid out', async ({ page }) => {
+    const source = data(box('Columns', 'root', [box('Lane', 'in', [node('a'), node('w', LONG)])]));
+    await load(page, source);
+    const made = await page.evaluate(
+      (d) => /** @type {any} */ (window).flowDashboard.generatePrerenderData(d),
+      source,
+    );
+    /** @type {[string, any[]][]} */
+    const changes = [
+      ['addNode', ['in', { id: 'new', label: `${LONG} ${LONG}`, type: 'Node' }]],
+      ['removeNode', ['w']],
+    ];
+    for (const [method, args] of changes) {
+      const change = async (source_) => {
+        await load(page, source);
+        return page.evaluate(
+          async ([d, name, values]) => {
+            const w = /** @type {any} */ (window);
+            w.dashboard.destroy();
+            const dashboard = new w.flowDashboard.Dashboard(d);
+            const loading = dashboard.initialize('#graph');
+            const frame = w.requestAnimationFrame;
+            // The pre-rendered data is cleared in the next frame: make that later
+            w.requestAnimationFrame = (f) => w.setTimeout(f, 60);
+            await loading;
+            await dashboard[name](...values);
+            w.requestAnimationFrame = frame;
+            await new Promise((r) => setTimeout(r, 400));
+            return dashboard.main.root
+              .getNode('in')
+              .childNodes.map((n) => [n.id, Math.round(n.data.width), Math.round(n.y)]);
+          },
+          [source_, method, args],
+        );
+      };
+      const expected = await change(source);
+      expect(await change(JSON.parse(JSON.stringify(made))), method).toEqual(expected);
+    }
+  });
+
   test('a folded container stays folded when it gets a node', async ({ page }) => {
     for (const type of ['Group', 'Lane', 'Columns']) {
       await load(

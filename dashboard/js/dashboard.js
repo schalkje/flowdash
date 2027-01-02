@@ -461,7 +461,9 @@ export class Dashboard {
 
     // Containers around a node that got another size while loading, for example
     // because its status folded it. They kept their pre-rendered layout until now.
-    const outdated = new Set();
+    // The same goes for containers that were changed right after loading.
+    const outdated = new Set(this._layoutsAfterPrerender);
+    this._layoutsAfterPrerender = null;
 
     // Clear from all nodes recursively
     const clearNodeData = (node) => {
@@ -2081,7 +2083,11 @@ export class Dashboard {
       if (!depths.has(node)) depths.set(node, depthOf(node.parentNode) + 1);
       return depths.get(node);
     };
-    for (const container of containers) depthOf(container);
+    for (const container of containers) {
+      depthOf(container);
+      // It keeps its pre-rendered layout until that is cleared, so do it again then
+      if (container.hasPrerenderData) (this._layoutsAfterPrerender ??= new Set()).add(container);
+    }
 
     // The innermost first, and each of them once
     for (const [node] of [...depths].sort((a, b) => b[1] - a[1])) {
