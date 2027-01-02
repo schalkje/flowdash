@@ -1250,11 +1250,16 @@ export default class BaseContainerNode extends BaseNode {
     // Drawing a new title clears its measured width, so draw it before measuring
     headerZone.updateText();
     this.clearHeaderWidthCache?.();
-    this.minimumSize.width = headerZone.recalculateMinWidth();
-    this.applyMinimumSize();
+    headerZone.recalculateMinWidth();
+    // Loading cannot measure yet and starts from an estimate; the layout adds the
+    // measured width. Do the same, so that the size is that of a container that is
+    // loaded with this title.
+    this.minimumSize.width = headerZone._getFallbackMinWidth();
+    this.minimumSize.height = headerZone.getHeaderHeight();
+    this.applyMinimumSize(this.minimumSize.height);
   }
 
-  applyMinimumSize() {
+  applyMinimumSize(referenceHeight = this.data.height) {
     if (this.minimumSize.width < this.data.layout.minimumSize.width)
       this.minimumSize.width = this.data.layout.minimumSize.width;
     if (this.minimumSize.height < this.data.layout.minimumSize.height)
@@ -1268,8 +1273,7 @@ export default class BaseContainerNode extends BaseNode {
         ? this.settings.divRatio
         : 16 / 9;
 
-    // Use current node data.height as reference; avoid undefined "this.height"
-    const currentHeight = this.data.height || this.minimumSize.height || 1;
+    const currentHeight = referenceHeight || this.minimumSize.height || 1;
 
     if (this.minimumSize.width / currentHeight > ratio) {
       this.minimumSize.height = this.minimumSize.width / ratio;

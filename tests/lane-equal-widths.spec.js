@@ -360,8 +360,6 @@ test.describe('Equal widths in a lane', () => {
               n.data.label = text;
               await dashboard.relayout(nodeId);
               const { headerZone } = n.zoneManager;
-              // The measured width is used, not an estimate
-              if (headerZone.getMinWidth() !== n.minimumSize.width) return 'not measured';
               return headerZone.textElement.node().textContent;
             },
             [id, label],
@@ -371,6 +369,35 @@ test.describe('Equal widths in a lane', () => {
         expect((await widths(page)).a, id).toBeGreaterThan(before.a);
         expect(await change(id)).toBe(id);
         expect(await widths(page), id).toEqual(before);
+      }
+    }
+  });
+
+  test('relayout() changes nothing when nothing changed, and goes back with a title', async ({
+    page,
+  }) => {
+    const titles = ['Customer data warehouse of the north', 'l', 'CUSTOMER DWH', 'illicit little'];
+    for (const useRootRatio of [false, true]) {
+      for (const collapsed of [false, true]) {
+        for (const label of titles) {
+          const layout = { minimumSize: { width: 0, height: 0, useRootRatio } };
+          const inner = box('Lane', 'l', [node('x')], { label, collapsed, layout });
+          await load(page, data(box('Lane', 'root', [inner, node('y')])));
+          const relayout = (text) =>
+            page.evaluate(async (t) => {
+              const { dashboard } = /** @type {any} */ (window);
+              const { root } = dashboard.main;
+              const l = root.getNode('l');
+              if (t) l.data.label = t;
+              if (t !== null) await dashboard.relayout('l');
+              return [root, l, root.getNode('y')].map((n) => [n.data.width, n.data.height]);
+            }, text);
+          const about = `${label} ${useRootRatio} ${collapsed}`;
+          const before = await relayout(null);
+          expect(await relayout(''), about).toEqual(before);
+          await relayout('a title that is a lot longer than it was');
+          expect(await relayout(label), about).toEqual(before);
+        }
       }
     }
   });
