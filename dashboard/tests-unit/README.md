@@ -6,11 +6,13 @@ Vitest unit tests for the pure-function and pure-class slice of the FlowDash lib
 
 ```bash
 cd dashboard
-npm install        # first time only — pulls in vitest + @vitest/coverage-v8 + jsdom
+npm install        # first time only — pulls in vitest + @vitest/coverage-v8
 npm run test:unit
 npm run test:unit:watch
 npm run test:coverage
 ```
+
+Vitest 5 needs Node.js 22.12 or later in the 22 series, 24, or 26 and later.
 
 From the repo root:
 
@@ -54,7 +56,7 @@ The starting threshold is **50% statements / 40% branches / 50% functions / 50% 
 ## What is NOT covered here
 
 - `forceBoundary.js` — the function is defined but never `export`ed (likely loaded as a global script in a non-module context). Cannot be unit-tested via ESM until it is converted to an export. Tracked as a follow-up in [`/docs/improvement-plan.md`](../../docs/improvement-plan.md).
-- `forceRectCollide.js` — depends on `d3.quadtree`. Test under jsdom + d3 in a follow-up if needed; for now, integration coverage via Playwright suffices.
+- `forceRectCollide.js` — depends on `d3.quadtree`. Testing it needs jsdom (not installed) and d3, in a follow-up if needed; for now, integration coverage via Playwright suffices.
 - `utilPath.js`'s `generateEdgePath` / `getZoneTransforms` — depend on live node objects with their own methods.
 - `utils.js`'s `getTextWidth`, `getRelativeBBox`, `getBoundingBoxRelativeToParent` — DOM-dependent.
 - All node classes (`nodeBase`, `nodeRect`, `nodeAdapter`, etc.) — these construct DOM via d3 and are covered by Playwright.

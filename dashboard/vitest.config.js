@@ -3,9 +3,7 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     include: ['tests-unit/**/*.test.js'],
-    // Most modules are pure JS; the few that touch the DOM (utils.js getTextWidth,
-    // geometryManager getBBox usage in places) get jsdom on demand via per-file
-    // // @vitest-environment jsdom comments. Keep the default lightweight.
+    // The unit tests need no DOM. Code that does is tested in a browser, with Playwright.
     environment: 'node',
     coverage: {
       provider: 'v8',
