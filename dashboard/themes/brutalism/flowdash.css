@@ -59,6 +59,11 @@
   stroke: var(--fd-status-late-accent) !important;
 }
 
+/* The dot in the title bar: all that an expanded lane or columns shows of its status */
+.status-indicator.late {
+  fill: var(--fd-status-late-accent) !important;
+}
+
 /* A title bar with a colour of its own would hide the red border, also under the mouse */
 .collapsed[status='Late'] > .zone-header > .header-background.header-background {
   fill: transparent !important;

@@ -123,9 +123,7 @@
       document.querySelectorAll('[data-target][data-status]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const node = findNodeById(btn.dataset.target);
-          if (node && typeof node.setStatus === 'function') {
-            node.setStatus(btn.dataset.status);
-          }
+          if (node) node.status = btn.dataset.status;
         });
       });
 
@@ -156,7 +154,7 @@
       document.getElementById('randomBtn').addEventListener('click', () => {
         ['extract', 'transform', 'load'].forEach((id) => {
           const node = findNodeById(id);
-          if (node) node.setStatus(STATES[Math.floor(Math.random() * STATES.length)]);
+          if (node) node.status = STATES[Math.floor(Math.random() * STATES.length)];
         });
       });
     </script>

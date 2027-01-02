@@ -274,3 +274,52 @@ for (const theme of OTHER_THEMES) {
     }
   });
 }
+
+test('a node that becomes late, and is no longer late, is drawn as such', async ({ page }) => {
+  await openInTheme(page, 'light');
+  const setStatus = (id, status) =>
+    page.evaluate(
+      ([nodeId, value]) => {
+        /** @type {any} */ (window).dashboard.main.root.getNode(nodeId).status = value;
+      },
+      [id, status],
+    );
+  for (const kind of ['node', 'rect', 'circle', 'collapsed', 'expanded']) {
+    const late = await look(page, `${kind}-Late`);
+    const delayed = await look(page, `${kind}-Delayed`);
+    await setStatus(`${kind}-Delayed`, 'Late');
+    await setStatus(`${kind}-Late`, 'Delayed');
+    expect.soft(await look(page, `${kind}-Delayed`), kind).toEqual(late);
+    expect.soft(await look(page, `${kind}-Late`), kind).toEqual(delayed);
+  }
+});
+
+test('the status dot of a lane shows that it is late, and not any more after that', async ({
+  page,
+}) => {
+  await openInTheme(page, 'light');
+  const dot = page.locator('#lane-Late > .zone-header > .status-indicator');
+  const change = (status) =>
+    page.evaluate((value) => {
+      /** @type {any} */ (window).dashboard.main.root.getNode('lane-Late').status = value;
+    }, status);
+  await change('Ready');
+  const ready = await dot.evaluate((element) => getComputedStyle(element).fill);
+  expect(ready).not.toBe(COLOURS.light.late);
+  await change('Late');
+  await expect(dot).toHaveCSS('fill', COLOURS.light.late);
+  await change('Ready');
+  await expect(dot).toHaveCSS('fill', ready);
+});
+
+test('the buttons of the status demo change the status', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/14_status/01_basic/basic.html');
+  const node = page.locator('#graph [id="load"]');
+  await expect(node).toBeVisible();
+  await page.locator('button[data-target="load"][data-status="Late"]').click();
+  await expect(node).toHaveAttribute('status', 'Late');
+  await page.locator('#randomBtn').click();
+  expect(errors).toEqual([]);
+});
