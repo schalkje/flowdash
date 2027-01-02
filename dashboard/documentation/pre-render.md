@@ -69,7 +69,7 @@ When you do generate from an already pre-rendered file that has no sizes on its 
 
 - A setting that equals its default does not count, whether it is written out or left out. The order of the keys does not matter. Files made with an earlier version, whose fingerprint covers the settings exactly as written, stay valid.
 - A file made before lanes made their nodes equally wide holds other widths. It is outdated when it has a lane that does so: generate it again. It stays valid with `equalLaneWidths: false`.
-- Data without a fingerprint is accepted.
+- Data without a fingerprint is accepted, unless it has a lane that makes its nodes equally wide.
 - Changes that keep the ids the same, such as another label or node type, are not detected. Generate the file again after such a change.
 
 ## Pre-Render Data Lifecycle

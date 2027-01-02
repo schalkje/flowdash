@@ -172,13 +172,11 @@ export default class BaseContainerNode extends BaseNode {
 
   resize(size, forced = false) {
     // make sure the size of the element doesn't go below minimum size
-    size.width = Math.max(size.width, this.minimumSize.width);
-    size.height = Math.max(size.height, this.minimumSize.height);
+    this._ownWidth = Math.max(size.width, this.minimumSize.width);
+    const width = Math.max(this._ownWidth, this._fillWidth);
+    const height = Math.max(size.height, this.minimumSize.height);
 
-    this._ownWidth = size.width;
-    size.width = Math.max(size.width, this._fillWidth);
-
-    super.resize(size, forced);
+    super.resize({ width, height }, forced);
     this.noteOwnWidth();
   }
 
@@ -710,7 +708,7 @@ export default class BaseContainerNode extends BaseNode {
           if (width > (this.data.width || 0)) {
             const size = { width, height: this.data.height };
             this.resize(size, true);
-            if (this.zoneManager) this.zoneManager.resize(size.width, size.height);
+            if (this.zoneManager) this.zoneManager.resize(this.data.width, this.data.height);
             this.update();
           }
         } catch (error) {

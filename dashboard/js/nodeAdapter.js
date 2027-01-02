@@ -1071,7 +1071,7 @@ export default class AdapterNode extends BaseContainerNode {
         this.resize(newSize);
         // Force zones to update after resizing
         if (this.zoneManager) {
-          this.zoneManager.resize(newSize.width, newSize.height);
+          this.zoneManager.resize(this.data.width, this.data.height);
         }
       } finally {
         this._isResizing = false;

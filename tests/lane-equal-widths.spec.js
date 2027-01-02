@@ -379,6 +379,69 @@ test.describe('Equal widths in a lane', () => {
     expect(await offCentre(page, 'to')).toBeLessThan(1);
   });
 
+  test('connection points are at the sides of a wider node', async ({ page }) => {
+    const root = box('Lane', 'root', [node('a'), node('wide', LONG)]);
+    await load(page, data(root, { showConnectionPoints: true }));
+    const points = await page.evaluate(() => {
+      const a = /** @type {any} */ (window).dashboard.main.root.getNode('a');
+      const at = (side) =>
+        [...a.element.node().querySelectorAll(`.connection-point.side-${side}`)].map(
+          (e) => Number(e.getAttribute(e.tagName === 'use' ? 'x' : 'cx')) / (a.data.width / 2),
+        );
+      return [...at('left').map((x) => -x), ...at('right')];
+    });
+    expect(points.length).toBeGreaterThan(1);
+    for (const place of points) expect(place).toBeCloseTo(1, 2);
+  });
+
+  test('a size that is used for several nodes does not change', async ({ page }) => {
+    await load(
+      page,
+      data(box('Lane', 'root', [node('a'), node('b'), box('Lane', 'l', []), node('wide', LONG)])),
+    );
+    const size = await page.evaluate(() => {
+      const { root } = /** @type {any} */ (window).dashboard.main;
+      const shared = { width: 170, height: 20 };
+      ['a', 'b', 'l'].forEach((id) => root.getNode(id).resize(shared));
+      return shared;
+    });
+    expect(size).toEqual({ width: 170, height: 20 });
+  });
+
+  test('pre-rendered data with a status that folds draws like its source', async ({ page }) => {
+    const done = { state: 'Updated' };
+    const source = data(
+      box('Lane', 'root', [
+        node('a', 'a', { state: 'Error' }),
+        box('Lane', 'in', [
+          box('Columns', 'cols', [node('c1', 'c1', done), node('c2', 'c2', done)]),
+          node('b', 'b', { state: 'Error' }),
+        ]),
+      ]),
+      { toggleCollapseOnStatusChange: true, cascadeOnStatusChange: true },
+    );
+    await load(page, source);
+    const sizes = () =>
+      page.evaluate(() =>
+        ['root', 'a', 'in', 'cols', 'b'].map((id) => {
+          const n = /** @type {any} */ (window).dashboard.main.root.getNode(id);
+          return [id, n.collapsed, ...[n.data.width, n.data.height, n.y].map(Math.round)].join(' ');
+        }),
+      );
+    const expected = await sizes();
+    expect(expected[3]).toContain('true');
+    const made = await page.evaluate(
+      (d) => /** @type {any} */ (window).flowDashboard.generatePrerenderData(d),
+      source,
+    );
+    const copy = JSON.parse(JSON.stringify(made));
+    await load(page, made);
+    expect(await sizes()).toEqual(expected);
+    await page.evaluate((d) => /** @type {any} */ (window).dashboard.setData(d), copy);
+    await settled(page);
+    expect(await sizes()).toEqual(expected);
+  });
+
   test('a lane can be left out', async ({ page }) => {
     await load(page, data(nested({ deep: { layout: { equalWidths: false } } })));
     const all = await widths(page);

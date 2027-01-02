@@ -158,6 +158,13 @@ describe('fingerprint: lanes with equal widths', () => {
     );
   });
 
+  it('does not accept a file without a fingerprint, unless they are off', () => {
+    expect(isFresh(made('Lane'))).toBe(false);
+    expect(isFresh(withSettings(made('Lane'), { prerenderMetadata: {} }))).toBe(false);
+    expect(isFresh(made('Lane', null, { equalLaneWidths: false }))).toBe(true);
+    expect(isFresh(made('Columns'))).toBe(true);
+  });
+
   it('notices a lane that turns them on by itself', () => {
     const settings = { equalLaneWidths: false };
     expect(computeFingerprint(made('Lane', { equalWidths: true }, settings))).not.toBe(earlier);

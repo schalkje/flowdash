@@ -356,7 +356,7 @@ export class Dashboard {
       // Once-per-load warning. Hard-fail behind a setting can be added later
       // (e.g. settings.prerenderStrict === true).
       console.warn(
-        `flowdash: prerender data is stale and will not be used (fingerprint ${result.actual} vs expected ${result.expected}). Generate the prerender JSON again from its source data to silence this warning.`,
+        `flowdash: prerender data is stale and will not be used (${result.expected ? `fingerprint ${result.actual} vs expected ${result.expected}` : 'it has no fingerprint, and lanes now make their nodes equally wide'}). Generate the prerender JSON again from its source data to silence this warning.`,
       );
       return false;
     }
@@ -458,8 +458,16 @@ export class Dashboard {
 
     this._debugLog('🧹 Clearing pre-render data after initial load');
 
+    // Containers around a node that got another size while loading, for example
+    // because its status folded it. They kept their pre-rendered layout until now.
+    const outdated = new Set();
+
     // Clear from all nodes recursively
     const clearNodeData = (node) => {
+      const { prerender, width, height } = node.data;
+      const isSame = prerender && prerender.width === width && prerender.height === height;
+      if (node._hasPrerenderData && !isSame && node.parentNode) outdated.add(node.parentNode);
+
       if (node.data.prerender) {
         delete node.data.prerender;
       }
@@ -483,6 +491,7 @@ export class Dashboard {
     };
 
     clearNodeData(this.main.root);
+    this._layOutAgain(outdated);
 
     // Clear from all edges
     if (this.data.edges) {
@@ -1884,7 +1893,7 @@ export class Dashboard {
     if (innerZone?.addChild) innerZone.addChild(node);
 
     node.init();
-    this._layOutAgain(parent);
+    this._layOutAgain([parent]);
     this._scheduleAfterMutation(parent);
     await this._settle();
     return node;
@@ -1923,7 +1932,7 @@ export class Dashboard {
     // Remove DOM.
     node.element?.remove?.();
 
-    this._layOutAgain(parent);
+    this._layOutAgain([parent]);
     this._scheduleAfterMutation(parent);
     await this._settle();
   }
@@ -1990,7 +1999,7 @@ export class Dashboard {
       await fn();
     } finally {
       this._inBatch = false;
-      this._batchPendingLayouts.forEach((container) => this._layOutAgain(container));
+      this._layOutAgain(this._batchPendingLayouts);
       this._batchPendingLayouts = null;
       this._suspendDisplayChange = false;
       const pending = this._batchPendingRoots;
@@ -2026,16 +2035,26 @@ export class Dashboard {
   }
 
   /**
-   * Lay out a container whose children have changed, and then each container
-   * around it, as their sizes depend on it. In a batch this waits for the end.
+   * Lay out containers whose children have changed, and each container around
+   * them, as their sizes depend on it. In a batch this waits for the end.
+   * @param {Iterable<object>} containers
    * @private
    */
-  _layOutAgain(container) {
+  _layOutAgain(containers) {
     if (this._inBatch) {
-      this._batchPendingLayouts.add(container);
+      for (const container of containers) this._batchPendingLayouts.add(container);
       return;
     }
-    for (let node = container; node; node = node.parentNode) {
+    const depths = new Map();
+    const depthOf = (node) => {
+      if (!node) return 0;
+      if (!depths.has(node)) depths.set(node, depthOf(node.parentNode) + 1);
+      return depths.get(node);
+    };
+    for (const container of containers) depthOf(container);
+
+    // The innermost first, and each of them once
+    for (const [node] of [...depths].sort((a, b) => b[1] - a[1])) {
       try {
         node.update(); // also draws the edges between its children again
       } catch (error) {
@@ -2354,7 +2373,7 @@ export class Dashboard {
         ensureChildAttached(target, node);
       }
     }
-    changed.forEach((container) => this._layOutAgain(container));
+    this._layOutAgain(changed);
     // Update top-level after reparenting
     root.update();
   }

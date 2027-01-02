@@ -318,29 +318,28 @@ export default class RectangularNode extends BaseNode {
     // Call parent update first
     super.update();
 
-    // After parent updates connection points using data, correct them using actual DOM size to avoid stale data issues
-    if (this.settings.showConnectionPoints && this.element) {
-      const rectSel = this.element.select('rect');
-      if (!rectSel.empty()) {
-        const width = parseFloat(rectSel.attr('width')) || this.data.width;
-        const height = parseFloat(rectSel.attr('height')) || this.data.height;
-        const connectionPoints = this.computeConnectionPoints(0, 0, width, height);
-        Object.values(connectionPoints).forEach((point) => {
-          const scope = this.connectionPointsGroup || this.element;
-          if (scope) {
-            scope
-              .select(`.connection-point.side-${point.side}`)
-              .attr('cx', point.x)
-              .attr('cy', point.y);
-          }
-        });
-      }
-    }
+    // The parent measures the shape with its border; the points belong on its sides
+    this.placeConnectionPoints();
 
     // Update text if label has changed
     if (this.label && this.data.label !== this.label.text()) {
       this.handleTextUpdate();
     }
+  }
+
+  placeConnectionPoints() {
+    if (!this.settings.showConnectionPoints || !this.element) return;
+    const scope = this.connectionPointsGroup || this.element;
+    const points = this.computeConnectionPoints(0, 0, this.data.width, this.data.height);
+    Object.values(points).forEach(({ side, x, y }) => {
+      // There are `use` elements, placed with x and y, and circles
+      scope
+        .selectAll(`.connection-point.side-${side}`)
+        .attr('x', x)
+        .attr('y', y)
+        .attr('cx', x)
+        .attr('cy', y);
+    });
   }
 
   handleTextUpdate() {
@@ -436,13 +435,10 @@ export default class RectangularNode extends BaseNode {
 
   resize(size, forced = false) {
     // Update data properties first
-    if (size.width !== undefined) {
-      this.setOwnWidth(size.width);
-      size.width = this.data.width;
-    }
+    if (size.width !== undefined) this.setOwnWidth(size.width);
     if (size.height !== undefined) this.data.height = size.height;
 
-    super.resize(size, forced);
+    super.resize({ width: this.data.width, height: this.data.height }, forced);
 
     // Always update the visual elements
     if (this.element) {
@@ -474,23 +470,7 @@ export default class RectangularNode extends BaseNode {
     }
 
     // Ensure connection points reflect the actual rect size after resize
-    if (this.settings.showConnectionPoints && this.element) {
-      const rectSel = this.element.select('rect');
-      if (!rectSel.empty()) {
-        const width = parseFloat(rectSel.attr('width')) || this.data.width;
-        const height = parseFloat(rectSel.attr('height')) || this.data.height;
-        const connectionPoints = this.computeConnectionPoints(0, 0, width, height);
-        Object.values(connectionPoints).forEach((point) => {
-          const scope = this.connectionPointsGroup || this.element;
-          if (scope) {
-            scope
-              .select(`.connection-point.side-${point.side}`)
-              .attr('cx', point.x)
-              .attr('cy', point.y);
-          }
-        });
-      }
-    }
+    this.placeConnectionPoints();
   }
 
   /**

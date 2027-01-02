@@ -505,7 +505,7 @@ export default class MartNode extends BaseContainerNode {
       this._isResizing = true;
       try {
         this.resize(newSize);
-        if (this.zoneManager) this.zoneManager.resize(newSize.width, newSize.height);
+        if (this.zoneManager) this.zoneManager.resize(this.data.width, this.data.height);
         this.handleDisplayChange();
       } finally {
         this._isResizing = false;

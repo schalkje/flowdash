@@ -174,9 +174,8 @@ function fingerprintWith(data, layout) {
  * Files made before fingerprints left out the defaults stay valid: a
  * fingerprint over the same settings with defaults written out is accepted.
  *
- * If no fingerprint is embedded (older prerender JSONs), returns
- * { ok: true, reason: 'no-fingerprint' } so we stay backward-compatible —
- * upgrade to hard-fail behind a setting once tooling is stable.
+ * If no fingerprint is embedded (older prerender JSONs), the data is accepted
+ * unless it has a lane with equal widths: such a file holds other widths.
  *
  * @param {{nodes?: Array, edges?: Array, settings?: object}} data
  * @param {object} [writtenSettings] settings as written in the file, when the
@@ -185,9 +184,12 @@ function fingerprintWith(data, layout) {
  */
 export function validatePrerenderFreshness(data, writtenSettings = data?.settings) {
   const meta = data?.settings?.prerenderMetadata;
-  if (!meta) return { ok: true, reason: 'no-metadata' };
-  const expected = meta.fingerprint;
-  if (!expected) return { ok: true, reason: 'no-fingerprint' };
+  const expected = meta?.fingerprint;
+  if (!expected) {
+    // Made before there were fingerprints, so also before lanes had equal widths
+    const ok = equalLaneIds(data?.nodes, data?.settings).length === 0;
+    return { ok, reason: meta ? 'no-fingerprint' : 'no-metadata' };
+  }
   const actual = computeFingerprint(data);
   if (actual === expected) return { ok: true, reason: 'match', expected, actual };
   for (const layout of layoutSettingsAsWritten(data.settings, writtenSettings)) {
