@@ -492,7 +492,7 @@ export default class AdapterNode extends BaseContainerNode {
       this.resize({ width: collapsedWidth, height: collapsedHeight });
       if (this.zoneManager) {
         try {
-          this.zoneManager.resize(collapsedWidth, collapsedHeight);
+          this.zoneManager.resize(this.data.width, collapsedHeight);
         } catch (error) {
           console.warn(`flowdash: the zones of ${this.id} could not be resized:`, error);
         }

@@ -1,4 +1,4 @@
-import BaseNode, { NodeStatus } from './nodeBase.js';
+import BaseNode, { NodeStatus, restoreOwnWidth } from './nodeBase.js';
 import { getComputedDimensions } from './utils.js';
 import { StatusManager } from './statusManager.js';
 import { GeometryManager } from './geometryManager.js';
@@ -7,6 +7,7 @@ import { ZoneManager } from './zones/index.js';
 
 export default class BaseContainerNode extends BaseNode {
   constructor(nodeData, parentElement, createNode, settings, parentNode = null) {
+    restoreOwnWidth(nodeData);
     nodeData.width ??= 0;
     nodeData.height ??= 0;
     // Seed expandedSize from prerender when available so that later expand()
@@ -178,6 +179,7 @@ export default class BaseContainerNode extends BaseNode {
     size.width = Math.max(size.width, this._fillWidth);
 
     super.resize(size, forced);
+    this.noteOwnWidth();
   }
 
   // resize the node based on a resize of the container and it's child

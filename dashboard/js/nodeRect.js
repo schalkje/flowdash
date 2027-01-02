@@ -1,8 +1,9 @@
-import BaseNode from './nodeBase.js';
+import BaseNode, { restoreOwnWidth } from './nodeBase.js';
 import { getTextWidth } from './utils.js';
 
 export default class RectangularNode extends BaseNode {
   constructor(nodeData, parentElement, settings, parentNode = null) {
+    restoreOwnWidth(nodeData);
     if (!nodeData.height) nodeData.height = 20;
 
     // Ensure layout is an object, not a string
@@ -260,7 +261,7 @@ export default class RectangularNode extends BaseNode {
       // For fixed-size, don't change width based on text
       // Use the fixed width from layout
       const fixedWidth = this.data.layout?.width ?? this.data.width;
-      this.data.width = fixedWidth;
+      this.setOwnWidth(fixedWidth);
 
       this.element
         .select('rect')
@@ -372,9 +373,9 @@ export default class RectangularNode extends BaseNode {
       const textWidth = getTextWidth(this.data.label);
       const newWidth = Math.max(textWidth + 20, minimumWidth);
 
-      if (newWidth !== this.data.width) {
+      if (newWidth !== this.getOwnWidth()) {
         // Update data width
-        this.data.width = newWidth;
+        this.setOwnWidth(newWidth);
 
         // Update visual elements directly without triggering simulation
         if (this.element) {
@@ -397,7 +398,7 @@ export default class RectangularNode extends BaseNode {
     } else if (layoutMode === 'fixed-size') {
       // For fixed-size, use exact width from layout and truncate text
       const fixedWidth = this.data.layout?.width ?? this.data.width;
-      this.data.width = fixedWidth;
+      this.setOwnWidth(fixedWidth);
       this.truncateTextIfNeeded();
     } else {
       // For default mode, expand if needed but respect initial minimum
@@ -405,8 +406,8 @@ export default class RectangularNode extends BaseNode {
       const textWidth = getTextWidth(this.data.label);
       const newWidth = Math.max(initialWidth, textWidth + 20);
 
-      if (newWidth !== this.data.width) {
-        this.data.width = newWidth;
+      if (newWidth !== this.getOwnWidth()) {
+        this.setOwnWidth(newWidth);
         if (this.element) {
           this.element
             .select('rect')

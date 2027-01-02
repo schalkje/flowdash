@@ -309,10 +309,8 @@ export class InnerContainerZone extends BaseZone {
     const spacing = this.node.nodeSpacing?.vertical || 10;
 
     initializedChildren.forEach((childNode, index) => {
-      // Position children relative to the inner container origin (top-left)
-      // Center horizontally within the available width
-      const availableWidth = this.coordinateSystem.size.width;
-      const x = (availableWidth - childNode.data.width) / 2; // Center horizontally
+      // x = 0 is the middle of the container
+      const x = 0;
       const y = currentY;
 
       // Position children relative to the inner container's coordinate system
@@ -393,9 +391,8 @@ export class InnerContainerZone extends BaseZone {
     let currentY = 0;
 
     initializedChildren.forEach((childNode) => {
-      // Center horizontally within the available width
-      const availableWidth = this.coordinateSystem.size.width;
-      const x = (availableWidth - childNode.data.width) / 2; // Center horizontally
+      // x = 0 is the middle of the container
+      const x = 0;
       const y = currentY;
 
       // Position children relative to the inner container's coordinate system

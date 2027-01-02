@@ -47,6 +47,17 @@ function normalizeValidationState(raw) {
   return { state: 'na' };
 }
 
+/**
+ * A node writes the width it is drawn with in its data. When its lane made it
+ * wider, the data also holds the width the node needs itself. Drawing that data
+ * again, or a copy of it, starts from that one, unless the width was changed since.
+ */
+export function restoreOwnWidth(nodeData) {
+  const { own, drawn } = nodeData._laneWidth ?? {};
+  if (own !== undefined && nodeData.width === drawn) nodeData.width = own;
+  delete nodeData._laneWidth;
+}
+
 export default class BaseNode {
   constructor(nodeData, parentElement, settings, parentNode = null) {
     this.isContainer = false;
@@ -94,6 +105,7 @@ export default class BaseNode {
       this.y = nodeData.prerender.y;
       this.data.width = nodeData.prerender.width;
       this.data.height = nodeData.prerender.height;
+      this.noteOwnWidth();
       this._hasPrerenderData = true;
     } else {
       // Read initial position from nodeData, with defaults
@@ -823,6 +835,14 @@ export default class BaseNode {
   setOwnWidth(width) {
     this._ownWidth = width;
     this.data.width = Math.max(width, this._fillWidth);
+    this.noteOwnWidth();
+  }
+
+  /** Keeps the own width in the data, see restoreOwnWidth. */
+  noteOwnWidth() {
+    const own = this._ownWidth ?? this.data.width;
+    if (own < this.data.width) this.data._laneWidth = { own, drawn: this.data.width };
+    else delete this.data._laneWidth;
   }
 
   /** Whether this node takes the width of its lane. */

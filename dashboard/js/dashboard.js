@@ -15,7 +15,7 @@ import {
   leaveMinimapSettings,
   readMinimapSettings,
 } from './minimapSettings.js';
-import { NodeStatus, VALIDATION_STATES } from './nodeBase.js';
+import { NodeStatus, VALIDATION_STATES, restoreOwnWidth } from './nodeBase.js';
 import { VALIDATION_BASELINE_STYLES, VALIDATION_LOUD_STYLES } from './validationIndicators.js';
 import { computeFingerprint, validatePrerenderFreshness } from './prerenderValidator.js';
 
@@ -2037,7 +2037,7 @@ export class Dashboard {
     }
     for (let node = container; node; node = node.parentNode) {
       try {
-        node.updateChildren?.();
+        node.update(); // also draws the edges between its children again
       } catch (error) {
         console.warn(`flowdash: ${node.id} could not be laid out again:`, error);
       }
@@ -2268,6 +2268,7 @@ export class Dashboard {
     const all = root.getAllNodes(false, false);
     this._debugLog(`🔄 reparentNodesByParentIds: Found ${all.length} nodes`);
     const idMap = new Map(all.map((n) => [n.id, n]));
+    const changed = new Set(); // containers that lost or got a node
     const ensureChildAttached = (parent, child) => {
       try {
         this._debugLog(
@@ -2281,6 +2282,8 @@ export class Dashboard {
             `reparentNodesByParentIds: Removing child ${child.id} from prev parent ${prev.id}, index: ${idx}`,
           );
           if (idx >= 0) prev.childNodes.splice(idx, 1);
+          child.fillWidth(0);
+          changed.add(prev);
           // Remove from previous zone listing
           try {
             prev.zoneManager?.innerContainerZone?.removeChild?.(child);
@@ -2289,6 +2292,7 @@ export class Dashboard {
           }
         }
         child.parentNode = parent;
+        changed.add(parent);
         parent.childNodes = parent.childNodes || [];
         if (parent.childNodes.indexOf(child) === -1) {
           this._debugLog(
@@ -2350,6 +2354,7 @@ export class Dashboard {
         ensureChildAttached(target, node);
       }
     }
+    changed.forEach((container) => this._layOutAgain(container));
     // Update top-level after reparenting
     root.update();
   }
@@ -3859,6 +3864,7 @@ export async function generatePrerenderData(
  */
 function copyNodesForDrawing(nodes) {
   const noteOwnSize = (node) => {
+    restoreOwnWidth(node);
     const { width, height } = node;
     node._ownSize = { width, height };
     (node.children || []).forEach(noteOwnSize);
@@ -3911,6 +3917,7 @@ function extractNodePositionsFromTree(rootNode) {
       'width',
       'height',
       '_ownSize',
+      '_laneWidth',
       'expandedSize',
       'layout',
       'prerender',

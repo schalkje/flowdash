@@ -95,6 +95,25 @@ function offCentre(page, id) {
   }, id);
 }
 
+/** The edges that change when they are drawn again. */
+function staleEdges(page) {
+  return page.evaluate(() => {
+    const edges = new Set();
+    const visit = (n) => {
+      (n.childEdges || []).forEach((e) => edges.add(e));
+      (n.childNodes || []).forEach(visit);
+    };
+    visit(/** @type {any} */ (window).dashboard.main.root);
+    if (edges.size === 0) return ['no edge found'];
+    const path = (e) => e.element.select('path').attr('d');
+    return [...edges].flatMap((e) => {
+      const before = path(e);
+      e.update();
+      return path(e) === before ? [] : [`${before} -> ${path(e)}`];
+    });
+  });
+}
+
 const fold = async (page, id, collapsed = true) => {
   await page.evaluate(
     ([nodeId, value]) => {
@@ -151,7 +170,7 @@ test.describe('Equal widths in a lane', () => {
         expect(await notFilling(page)).toEqual([]);
       }
       const on = await widths(page);
-      for (const id of ['columns', 'adapter', 'foundation', 'mart']) {
+      for (const id of ['columns', 'adapter', 'foundation', 'mart', 'group']) {
         expect(await offCentre(page, id), id).toBeLessThan(1);
       }
 
@@ -197,6 +216,19 @@ test.describe('Equal widths in a lane', () => {
     await load(page, data(nested({ deep: { collapsed: true } })));
     expect(await widths(page)).toEqual(folded);
     await fold(page, 'deep', false);
+    expect(await notFilling(page)).toEqual([]);
+    expect(await widths(page)).toEqual(open);
+  });
+
+  test('the frame of a container that is folded later fills the lane', async ({ page }) => {
+    await load(page, data(mixed()));
+    const open = await widths(page);
+    for (const id of ['columns', 'adapter', 'foundation', 'mart', 'group']) await fold(page, id);
+    expect(await notFilling(page)).toEqual([]);
+    for (const id of ['columns', 'adapter', 'foundation', 'mart', 'group']) {
+      await fold(page, id, false);
+      expect(await offCentre(page, id), id).toBeLessThan(1);
+    }
     expect(await notFilling(page)).toEqual([]);
     expect(await widths(page)).toEqual(open);
   });
@@ -259,6 +291,92 @@ test.describe('Equal widths in a lane', () => {
     expect((await widths(page)).b).toBeGreaterThan(before.b);
     await relabel('a');
     expect(await widths(page)).toEqual(before);
+  });
+
+  test('a label that changes in the data keeps the nodes equally wide', async ({ page }) => {
+    await load(page, data(box('Lane', 'root', [node('a', 2024), node('b'), node('wide', LONG)])));
+    expect(await notFilling(page)).toEqual([]);
+    const change = (label) =>
+      page.evaluate((text) => {
+        const { root } = /** @type {any} */ (window).dashboard.main;
+        root.getNode('b').data.label = text;
+        root.getNode('b').update();
+        root.update();
+        return root.getNode('b').label.text();
+      }, label);
+    await change('c');
+    expect(await notFilling(page)).toEqual([]);
+    expect(await change(`${LONG} ${LONG}`)).toBe(`${LONG} ${LONG}`);
+    expect(await notFilling(page)).toEqual([]);
+  });
+
+  test('a fixed-size node does not widen its lane with another label', async ({ page }) => {
+    const fixed = node('fixed', 'f', { layout: { layoutMode: 'fixed-size', width: 90 } });
+    await load(page, data(box('Lane', 'root', [fixed, node('b')])));
+    const before = await widths(page);
+    await page.evaluate(() => {
+      const { root } = /** @type {any} */ (window).dashboard.main;
+      root.getNode('fixed').redrawText('x', 400);
+      root.updateChildren();
+    });
+    expect(await widths(page)).toEqual(before);
+  });
+
+  test('data that was drawn before gives the widths it needs now', async ({ page }) => {
+    await load(page, data(box('Lane', 'root', [node('a'), node('wide', LONG)])));
+    const redraw = (change) =>
+      page.evaluate(async (what) => {
+        const w = /** @type {any} */ (window);
+        const d = w.dashboard.data;
+        if (what === 'remove') d.nodes[0].children.pop();
+        if (what === 'off') d.settings.equalLaneWidths = false;
+        await w.dashboard.setData(d);
+      }, change);
+    await redraw('off');
+    await settled(page);
+    expect((await widths(page)).a).toBe(150);
+
+    await load(page, data(box('Lane', 'root', [node('a'), node('wide', LONG)])));
+    const made = await page.evaluate(() => {
+      const w = /** @type {any} */ (window);
+      return w.flowDashboard.generatePrerenderData(w.dashboard.data);
+    });
+    expect(made.nodes[0].children[0].width).toBe(150);
+    expect(JSON.stringify(made)).not.toContain('_laneWidth');
+    await redraw('remove');
+    await settled(page);
+    expect(await widths(page)).toEqual({ root: 166, a: 150 });
+  });
+
+  test('edges follow the nodes that an added node moves', async ({ page }) => {
+    const source = data(
+      box('Columns', 'root', [
+        box('Lane', 'l', [node('a')]),
+        box('Lane', 'r', [node('x'), node('y'), node('z')]),
+      ]),
+    );
+    await load(page, { ...source, edges: [{ source: 'a', target: 'x' }] });
+    await page.evaluate(() =>
+      /** @type {any} */ (window).dashboard.addNode('l', { id: 'n', label: 'n', type: 'Node' }),
+    );
+    await settled(page);
+    expect(await staleEdges(page)).toEqual([]);
+  });
+
+  test('a node that moves to another container leaves the width of its lane', async ({ page }) => {
+    await load(
+      page,
+      data(
+        box('Lane', 'root', [
+          box('Lane', 'from', [node('a', 'a', { parentId: 'to' }), node('wide', LONG)]),
+          box('Columns', 'to', [node('b')]),
+        ]),
+      ),
+    );
+    const all = await widths(page);
+    expect([all.a, all.b]).toEqual([150, 150]);
+    expect(await notFilling(page)).toEqual([]);
+    expect(await offCentre(page, 'to')).toBeLessThan(1);
   });
 
   test('a lane can be left out', async ({ page }) => {
