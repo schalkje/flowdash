@@ -29,12 +29,16 @@ export function injectSettingsUI(options) {
     panel.className = 'settings-panel';
     panel.innerHTML = `
       <div class="settings-row">
-        ${withVariation ? `
+        ${
+          withVariation
+            ? `
         <div class="settings-group">
           <label class="settings-title">Variation</label>
           <select id="variationSelect"></select>
         </div>
-        ` : ''}
+        `
+            : ''
+        }
         <div class="settings-group is-toggles">
           <label class="settings-title">Toggles</label>
           <div class="settings-toggles">
@@ -152,9 +156,10 @@ export function injectSettingsUI(options) {
     const sel = container.querySelector('#variationSelect');
     if (sel) {
       const variations = getVariations();
-      Object.keys(variations).forEach(key => {
+      Object.keys(variations).forEach((key) => {
         const opt = document.createElement('option');
-        opt.value = key; opt.textContent = key;
+        opt.value = key;
+        opt.textContent = key;
         sel.appendChild(opt);
       });
       sel.value = Object.keys(variations)[0];
@@ -162,18 +167,42 @@ export function injectSettingsUI(options) {
   }
 
   function setUIFromSettings(settings = {}) {
-    const get = (obj, key, def) => obj && obj[key] !== undefined ? obj[key] : def;
+    const get = (obj, key, def) => (obj && obj[key] !== undefined ? obj[key] : def);
     document.getElementById('chkZoomToRoot').checked = !!get(settings, 'zoomToRoot', true);
-    document.getElementById('chkShowBoundingBox').checked = !!get(settings, 'showBoundingBox', true);
+    document.getElementById('chkShowBoundingBox').checked = !!get(
+      settings,
+      'showBoundingBox',
+      true,
+    );
     document.getElementById('chkShowCenterMark').checked = !!get(settings, 'showCenterMark', false);
-    document.getElementById('chkShowConnectionPoints').checked = !!get(settings, 'showConnectionPoints', false);
+    document.getElementById('chkShowConnectionPoints').checked = !!get(
+      settings,
+      'showConnectionPoints',
+      false,
+    );
     document.getElementById('chkShowGhostlines').checked = !!get(settings, 'showGhostlines', false);
     document.getElementById('chkCurved').checked = !!get(settings, 'curved', false);
     document.getElementById('chkShowEdges').checked = get(settings, 'showEdges', true) !== false;
-    document.getElementById('chkShowInnerZoneRect').checked = !!get(settings, 'showInnerZoneRect', false);
-    document.getElementById('chkToggleCollapseOnStatusChange').checked = !!get(settings, 'toggleCollapseOnStatusChange', DEMO_DEFAULT_SETTINGS.toggleCollapseOnStatusChange);
-    document.getElementById('chkCascadeOnStatusChange').checked = !!get(settings, 'cascadeOnStatusChange', DEMO_DEFAULT_SETTINGS.cascadeOnStatusChange);
-    document.getElementById('numCurveMargin').value = get(settings, 'curveMargin', get(settings, 'curved', false) ? 0.1 : 0);
+    document.getElementById('chkShowInnerZoneRect').checked = !!get(
+      settings,
+      'showInnerZoneRect',
+      false,
+    );
+    document.getElementById('chkToggleCollapseOnStatusChange').checked = !!get(
+      settings,
+      'toggleCollapseOnStatusChange',
+      DEMO_DEFAULT_SETTINGS.toggleCollapseOnStatusChange,
+    );
+    document.getElementById('chkCascadeOnStatusChange').checked = !!get(
+      settings,
+      'cascadeOnStatusChange',
+      DEMO_DEFAULT_SETTINGS.cascadeOnStatusChange,
+    );
+    document.getElementById('numCurveMargin').value = get(
+      settings,
+      'curveMargin',
+      get(settings, 'curved', false) ? 0.1 : 0,
+    );
     const sel = settings.selector || {};
     document.getElementById('numSelectorIn').value = get(sel, 'incomming', 1);
     document.getElementById('numSelectorOut').value = get(sel, 'outgoing', 1);
@@ -188,20 +217,31 @@ export function injectSettingsUI(options) {
 
     // Minimap defaults: always visible by default
     const mm = settings.minimap || {};
-    const modeSel = document.getElementById('selMinimapMode'); if (modeSel) modeSel.value = get(mm, 'mode', 'always');
-    const posSel = document.getElementById('selMinimapPosition'); if (posSel) posSel.value = get(mm, 'position', 'bottom-right');
-    const sizeSel = document.getElementById('selMinimapSize'); if (sizeSel) sizeSel.value = get(mm, 'size', 'm');
-    const scaleVisibleChk = document.getElementById('chkMinimapScaleVisible'); if (scaleVisibleChk) scaleVisibleChk.checked = get(mm.scaleIndicator || {}, 'visible', true) !== false;
+    const modeSel = document.getElementById('selMinimapMode');
+    if (modeSel) modeSel.value = get(mm, 'mode', 'always');
+    const posSel = document.getElementById('selMinimapPosition');
+    if (posSel) posSel.value = get(mm, 'position', 'bottom-right');
+    const sizeSel = document.getElementById('selMinimapSize');
+    if (sizeSel) sizeSel.value = get(mm, 'size', 'm');
+    const scaleVisibleChk = document.getElementById('chkMinimapScaleVisible');
+    if (scaleVisibleChk)
+      scaleVisibleChk.checked = get(mm.scaleIndicator || {}, 'visible', true) !== false;
 
     // Orientation default from dataset (first node that supports it)
     try {
       const base = typeof getBaseData === 'function' ? getBaseData() : null;
       const nodes = base?.nodes || [];
-      const withLayout = nodes.find(n => n?.layout && (n.layout.orientation || ['foundation','mart'].includes((n.type||'').toLowerCase())));
+      const withLayout = nodes.find(
+        (n) =>
+          n?.layout &&
+          (n.layout.orientation || ['foundation', 'mart'].includes((n.type || '').toLowerCase())),
+      );
       const currentOrientation = withLayout?.layout?.orientation || 'horizontal';
       const sel = document.getElementById('selOrientation');
       if (sel) sel.value = currentOrientation;
-    } catch {}
+    } catch (error) {
+      console.warn('flowdash: the orientation could not be read:', error);
+    }
   }
 
   function getSettingsFromUI(baseSettings = {}) {
@@ -214,7 +254,9 @@ export function injectSettingsUI(options) {
     s.curved = document.getElementById('chkCurved').checked;
     s.showEdges = document.getElementById('chkShowEdges').checked;
     s.showInnerZoneRect = document.getElementById('chkShowInnerZoneRect').checked;
-    s.toggleCollapseOnStatusChange = document.getElementById('chkToggleCollapseOnStatusChange').checked;
+    s.toggleCollapseOnStatusChange = document.getElementById(
+      'chkToggleCollapseOnStatusChange',
+    ).checked;
     s.cascadeOnStatusChange = document.getElementById('chkCascadeOnStatusChange').checked;
     const curveMargin = parseFloat(document.getElementById('numCurveMargin').value);
     if (!Number.isNaN(curveMargin)) s.curveMargin = curveMargin;
@@ -239,13 +281,13 @@ export function injectSettingsUI(options) {
     if (!Number.isNaN(ml)) s.containerMargin.left = ml;
     // Minimap from UI
     s.minimap = s.minimap || {};
-    s.minimap.mode = (document.getElementById('selMinimapMode')?.value) || 'always';
-    s.minimap.position = (document.getElementById('selMinimapPosition')?.value) || 'bottom-right';
-    s.minimap.size = (document.getElementById('selMinimapSize')?.value) || 'm';
+    s.minimap.mode = document.getElementById('selMinimapMode')?.value || 'always';
+    s.minimap.position = document.getElementById('selMinimapPosition')?.value || 'bottom-right';
+    s.minimap.size = document.getElementById('selMinimapSize')?.value || 'm';
     // ensure enabled when not hidden
     s.minimap.enabled = s.minimap.mode !== 'hidden';
     s.minimap.scaleIndicator = s.minimap.scaleIndicator || {};
-    s.minimap.scaleIndicator.visible = !!(document.getElementById('chkMinimapScaleVisible')?.checked);
+    s.minimap.scaleIndicator.visible = !!document.getElementById('chkMinimapScaleVisible')?.checked;
     return s;
   }
 
@@ -253,15 +295,15 @@ export function injectSettingsUI(options) {
     // Merge with demo defaults for status behavior settings
     const demoSettings = ConfigManager.deepMerge(DEMO_DEFAULT_SETTINGS, base?.settings);
     const settings = getSettingsFromUI(demoSettings);
-    const orientation = (container.querySelector('#selOrientation')?.value) || 'horizontal';
+    const orientation = container.querySelector('#selOrientation')?.value || 'horizontal';
     const dataset = base ? { ...base, settings: { ...settings } } : null;
     if (dataset && Array.isArray(dataset.nodes)) {
-      dataset.nodes = dataset.nodes.map(n => {
+      dataset.nodes = dataset.nodes.map((n) => {
         const node = { ...n };
         node.layout = { ...(node.layout || {}) };
         // Apply to nodes that support orientation (foundation, mart) or explicitly have layout
         const type = (node.type || '').toLowerCase();
-        if (['foundation','mart'].includes(type) || node.layout) {
+        if (['foundation', 'mart'].includes(type) || node.layout) {
           node.layout.orientation = orientation;
         }
         return node;
@@ -272,54 +314,79 @@ export function injectSettingsUI(options) {
 
   // Event wiring
   const immediateInputs = [
-    'chkZoomToRoot','chkShowBoundingBox','chkShowCenterMark','chkShowConnectionPoints',
-    'chkShowGhostlines','chkCurved','chkShowEdges','chkShowInnerZoneRect','chkToggleCollapseOnStatusChange','chkCascadeOnStatusChange','numCurveMargin','numSelectorIn','numSelectorOut',
-    'numNodeSpacingH','numNodeSpacingV','numMarginTop','numMarginRight','numMarginBottom','numMarginLeft',
-    'selMinimapMode','selMinimapPosition','selMinimapSize','chkMinimapScaleVisible'
+    'chkZoomToRoot',
+    'chkShowBoundingBox',
+    'chkShowCenterMark',
+    'chkShowConnectionPoints',
+    'chkShowGhostlines',
+    'chkCurved',
+    'chkShowEdges',
+    'chkShowInnerZoneRect',
+    'chkToggleCollapseOnStatusChange',
+    'chkCascadeOnStatusChange',
+    'numCurveMargin',
+    'numSelectorIn',
+    'numSelectorOut',
+    'numNodeSpacingH',
+    'numNodeSpacingV',
+    'numMarginTop',
+    'numMarginRight',
+    'numMarginBottom',
+    'numMarginLeft',
+    'selMinimapMode',
+    'selMinimapPosition',
+    'selMinimapSize',
+    'chkMinimapScaleVisible',
   ];
-  immediateInputs.forEach(id => {
+  immediateInputs.forEach((id) => {
     const el = container.querySelector(`#${id}`);
-    el && el.addEventListener('change', () => {
-      const base = typeof getBaseData === 'function' ? getBaseData() : null;
-      const dataset = buildDatasetFromUI(base);
-      if (dataset && typeof buildDashboard === 'function') {
-        buildDashboard(dataset);
-        
-        // Special handling for status behavior settings
-        if (id === 'chkToggleCollapseOnStatusChange' || id === 'chkCascadeOnStatusChange') {
-          // After rebuilding, check if we need to update status-based collapse
-          // We need to wait a bit for the dashboard to be fully initialized
-          setTimeout(() => {
-            // Try to find the dashboard instance and call updateStatusBasedCollapse if available
-            const dashboardInstance = container.querySelector('#graph')?.__dashboard__ || 
-                                   container.querySelector('[data-dashboard]')?.__dashboard__ ||
-                                   window.dashboard ||
-                                   window.flowdash;
-            
-            if (dashboardInstance && typeof dashboardInstance.updateStatusBasedCollapse === 'function') {
-              dashboardInstance.updateStatusBasedCollapse();
-            }
-            
-            // Call the optional callback if provided
-            if (onDashboardRebuilt && typeof onDashboardRebuilt === 'function') {
-              onDashboardRebuilt(dashboardInstance);
-            }
-          }, 100);
-        } else {
-          // For non-status behavior settings, call the callback immediately
-          setTimeout(() => {
-            const dashboardInstance = container.querySelector('#graph')?.__dashboard__ || 
-                                   container.querySelector('[data-dashboard]')?.__dashboard__ ||
-                                   window.dashboard ||
-                                   window.flowdash;
-            
-            if (onDashboardRebuilt && typeof onDashboardRebuilt === 'function') {
-              onDashboardRebuilt(dashboardInstance);
-            }
-          }, 100);
+    el &&
+      el.addEventListener('change', () => {
+        const base = typeof getBaseData === 'function' ? getBaseData() : null;
+        const dataset = buildDatasetFromUI(base);
+        if (dataset && typeof buildDashboard === 'function') {
+          buildDashboard(dataset);
+
+          // Special handling for status behavior settings
+          if (id === 'chkToggleCollapseOnStatusChange' || id === 'chkCascadeOnStatusChange') {
+            // After rebuilding, check if we need to update status-based collapse
+            // We need to wait a bit for the dashboard to be fully initialized
+            setTimeout(() => {
+              // Try to find the dashboard instance and call updateStatusBasedCollapse if available
+              const dashboardInstance =
+                container.querySelector('#graph')?.__dashboard__ ||
+                container.querySelector('[data-dashboard]')?.__dashboard__ ||
+                window.dashboard ||
+                window.flowdash;
+
+              if (
+                dashboardInstance &&
+                typeof dashboardInstance.updateStatusBasedCollapse === 'function'
+              ) {
+                dashboardInstance.updateStatusBasedCollapse();
+              }
+
+              // Call the optional callback if provided
+              if (onDashboardRebuilt && typeof onDashboardRebuilt === 'function') {
+                onDashboardRebuilt(dashboardInstance);
+              }
+            }, 100);
+          } else {
+            // For non-status behavior settings, call the callback immediately
+            setTimeout(() => {
+              const dashboardInstance =
+                container.querySelector('#graph')?.__dashboard__ ||
+                container.querySelector('[data-dashboard]')?.__dashboard__ ||
+                window.dashboard ||
+                window.flowdash;
+
+              if (onDashboardRebuilt && typeof onDashboardRebuilt === 'function') {
+                onDashboardRebuilt(dashboardInstance);
+              }
+            }, 100);
+          }
         }
-      }
-    });
+      });
   });
   // Orientation triggers rebuild
   const selOrientation = container.querySelector('#selOrientation');
@@ -344,9 +411,7 @@ export function injectSettingsUI(options) {
   try {
     const base = typeof getBaseData === 'function' ? getBaseData() : null;
     setUIFromSettings(base?.settings || {});
-    
-
-  } catch {}
+  } catch (error) {
+    console.warn('flowdash: the settings could not be shown:', error);
+  }
 }
-
-

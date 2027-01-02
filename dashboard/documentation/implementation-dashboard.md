@@ -499,7 +499,11 @@ D3 selections are cached and reused where possible.
 
 ## Error Handling
 
-The dashboard includes comprehensive error handling:
+`initialize()` keeps its promise in `ready`, so a page can wait for a dashboard of `createAndInitDashboard()` and catch its error. See [Waiting for the dashboard and catching errors](dashboard.md#waiting-for-the-dashboard-and-catching-errors).
+
+Work that fails without stopping the dashboard is reported with `console.warn`, and an error in a function of the page with `console.error`. An empty `catch` block needs a comment that says why ignoring the error is safe; `npm run lint` checks that.
+
+The dashboard also checks what it needs:
 
 ```javascript
 // Check for required elements

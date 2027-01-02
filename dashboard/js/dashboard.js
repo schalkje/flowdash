@@ -117,6 +117,8 @@ function claimButton(button, dashboard, claim) {
 export class Dashboard {
   constructor(dashboardData) {
     this._isInitialized = false;
+    /** The promise of initialize(), or null before it is called. */
+    this.ready = null;
     this._data = null;
     Object.defineProperty(this, 'data', {
       get: () => this._data,
@@ -321,7 +323,8 @@ export class Dashboard {
    * @returns {Promise<void>}
    */
   afterRender() {
-    if (this._isDestroyed || (this._hasEmittedSinceInit && !this._displayChangeScheduled)) {
+    const isPending = this._displayChangeScheduled || this._deferredRulesScheduled;
+    if (this._isDestroyed || (this._hasEmittedSinceInit && !isPending)) {
       return Promise.resolve();
     }
     return new Promise((resolve) => {
@@ -517,7 +520,8 @@ export class Dashboard {
       }));
 
     if (bottlenecks.length > 0) {
-      console.warn('⚠️ Performance Bottlenecks (>20% of load time):', bottlenecks);
+      // Not a warning: this is printed at every load, and the bundle keeps warnings
+      console.info('⚠️ Performance Bottlenecks (>20% of load time):', bottlenecks);
     }
 
     return this.performanceMetrics;
@@ -669,13 +673,13 @@ export class Dashboard {
         .attr('stroke', 'var(--fd-border, rgba(0,0,0,0.85))')
         .attr('stroke-width', 2)
         .attr('pointer-events', 'none');
-    } catch {}
+    } catch (error) {
+      console.warn('flowdash: the selection rectangle could not be drawn:', error);
+    }
   }
 
   clearSelectionBoundingBox() {
-    try {
-      this.main.container.selectAll('.boundingBox').remove();
-    } catch {}
+    this.main.container?.selectAll('.boundingBox').remove();
   }
 
   // Compute a DOM-accurate bounding box for a single node and enforce a minimum
@@ -712,7 +716,9 @@ export class Dashboard {
           }
         }
       }
-    } catch {}
+    } catch (error) {
+      console.warn('flowdash: the size of the graph could not be measured:', error);
+    }
     // Fallback: centered viewport
     return {
       x: -this.main.width / 2,
@@ -741,7 +747,9 @@ export class Dashboard {
       this._initialLoading = true;
       try {
         this.showLoading();
-      } catch {}
+      } catch (error) {
+        console.warn('flowdash: the loading message could not be shown:', error);
+      }
 
       // Yield to allow the browser to paint the loading overlay
       await this._yieldToMain();
@@ -786,12 +794,10 @@ export class Dashboard {
     this._writtenSettings = userSettings;
     this._data.settings = ConfigManager.mergeWithDefaults(userSettings);
     this._refreshMinimapSettings(previous, previousMinimap);
-    try {
-      const fallbackRatio = this.main && this.main.divRatio ? this.main.divRatio : 16 / 9;
-      if (!this._data.settings.divRatio || !(this._data.settings.divRatio > 0)) {
-        this._data.settings.divRatio = fallbackRatio;
-      }
-    } catch {}
+    const fallbackRatio = this.main && this.main.divRatio ? this.main.divRatio : 16 / 9;
+    if (!this._data.settings.divRatio || !(this._data.settings.divRatio > 0)) {
+      this._data.settings.divRatio = fallbackRatio;
+    }
 
     if (this.main?.svg) {
       this.main.svg.selectAll('*').remove();
@@ -847,17 +853,15 @@ export class Dashboard {
     // can wait deterministically after data-driven re-init (initialize() is
     // not called by setData; before this, the old attribute lingered and made
     // the file-switch flow ambiguous).
-    try {
-      if (typeof document !== 'undefined' && this.mainDivSelector) {
-        const root =
-          typeof this.mainDivSelector === 'string'
-            ? document.querySelector(this.mainDivSelector)
-            : this.mainDivSelector;
-        if (root && typeof root.setAttribute === 'function') {
-          root.setAttribute('data-flowdash-ready', 'true');
-        }
+    if (typeof document !== 'undefined' && this.mainDivSelector) {
+      const root =
+        typeof this.mainDivSelector === 'string'
+          ? document.querySelector(this.mainDivSelector)
+          : this.mainDivSelector;
+      if (root && typeof root.setAttribute === 'function') {
+        root.setAttribute('data-flowdash-ready', 'true');
       }
-    } catch {}
+    }
   }
 
   /**
@@ -954,7 +958,16 @@ export class Dashboard {
     return result;
   }
 
-  async initialize(mainDivSelector) {
+  /**
+   * Draws the dashboard. Returns a promise that resolves when that is done, and
+   * rejects when it fails. The promise is also kept as `ready`.
+   */
+  initialize(mainDivSelector) {
+    this.ready = this._initialize(mainDivSelector);
+    return this.ready;
+  }
+
+  async _initialize(mainDivSelector) {
     if (this._warnIfDestroyed('initialize')) return;
     const t0 = performance.now();
     this._initT0 = t0;
@@ -970,7 +983,9 @@ export class Dashboard {
       } else {
         this.showLoading();
       }
-    } catch {}
+    } catch (error) {
+      console.warn('flowdash: the loading message could not be shown:', error);
+    }
 
     await this._untilDestroyed(async () => {
       // Yield to allow the browser to paint the loading overlay
@@ -1089,6 +1104,7 @@ export class Dashboard {
     const t1 = performance.now();
     await this.createDashboard(this.data, this.main.container, tempDisplayChangeCallback);
     this.main.root = this._dashboardRoot; // Store result from async createDashboard
+    if (!this.main.root) throw new Error('flowdash: the data has no nodes that can be drawn');
     // nodeCreation, nodeInitialization, and edgeCreation are tracked inside createDashboard
 
     // If using pre-render, apply status rules in second pass
@@ -1099,7 +1115,9 @@ export class Dashboard {
       await this._yieldToMain();
 
       // Schedule status application after initial render
+      this._deferredRulesScheduled = true;
       requestAnimationFrame(() => {
+        this._deferredRulesScheduled = false;
         if (!this._isDestroyed) this.applyDeferredStatusRules(this.main.root);
       });
     }
@@ -1117,6 +1135,8 @@ export class Dashboard {
     this.main.root.onDisplayChange = () => {
       this.onMainDisplayChange();
     };
+    // Now, and not in the next frame, which could undo a zoom of the page after `ready`
+    if (this._displayChangeBeforeZoom && !this._suspendDisplayChange) this._handleDisplayChange();
 
     // Add background double-click handler to zoom to root
     this.setupBackgroundDoubleClick();
@@ -1175,17 +1195,15 @@ export class Dashboard {
         this.performanceMetrics.memoryStats.heapAfterSettle -
         this.performanceMetrics.memoryStats.heapBeforeInit;
     }
-    try {
-      if (typeof document !== 'undefined' && this.mainDivSelector) {
-        const root =
-          typeof this.mainDivSelector === 'string'
-            ? document.querySelector(this.mainDivSelector)
-            : this.mainDivSelector;
-        if (root && typeof root.setAttribute === 'function') {
-          root.setAttribute('data-flowdash-ready', 'true');
-        }
+    if (typeof document !== 'undefined' && this.mainDivSelector) {
+      const root =
+        typeof this.mainDivSelector === 'string'
+          ? document.querySelector(this.mainDivSelector)
+          : this.mainDivSelector;
+      if (root && typeof root.setAttribute === 'function') {
+        root.setAttribute('data-flowdash-ready', 'true');
       }
-    } catch {}
+    }
 
     // Guaranteed init-end `render` emit (D9 in design.md). Direct call —
     // bypasses _suspendDisplayChange and rAF coalescing — so handlers
@@ -1236,7 +1254,9 @@ export class Dashboard {
         if (persisted !== null) {
           this.data.settings.minimap.collapsed = persisted === 'true';
         }
-      } catch {}
+      } catch {
+        // The browser can block storage. The state is then not remembered.
+      }
     }
     if (mode === 'always') {
       this.data.settings.minimap.enabled = true;
@@ -1251,7 +1271,9 @@ export class Dashboard {
     try {
       graphContainer.style.position = graphContainer.style.position || 'relative';
       graphContainer.style.overflow = 'hidden';
-    } catch {}
+    } catch (error) {
+      console.warn('flowdash: the element around the graph could not be styled:', error);
+    }
     const cockpitDiv = d3.select(graphContainer).append('div').attr('class', 'zoom-cockpit');
     this.minimap.cockpit = cockpitDiv;
     this.minimap.overlay = cockpitDiv;
@@ -1367,7 +1389,9 @@ export class Dashboard {
             width: this.minimap.targetWidthPx,
             height: this.minimap.targetHeightPx,
           });
-        } catch {}
+        } catch (error) {
+          console.error('flowdash: onSizeChange threw:', error);
+        }
       }
     });
     this.minimap.pinButton.selectAll('*').remove();
@@ -1896,9 +1920,7 @@ export class Dashboard {
     parent.zoneManager?.innerContainerZone?.removeChild?.(node);
 
     // Remove DOM.
-    try {
-      node.element?.remove?.();
-    } catch {}
+    node.element?.remove?.();
 
     this._scheduleAfterMutation(parent);
     await this._settle();
@@ -1972,7 +1994,9 @@ export class Dashboard {
       for (const root of pending) {
         try {
           root.handleDisplayChange?.();
-        } catch {}
+        } catch (error) {
+          console.warn(`flowdash: the layout around ${root.id} could not be updated:`, error);
+        }
       }
       this.onMainDisplayChange();
       await this._settle();
@@ -1991,7 +2015,9 @@ export class Dashboard {
     }
     try {
       node.handleDisplayChange?.();
-    } catch {}
+    } catch (error) {
+      console.warn(`flowdash: the layout around ${node.id} could not be updated:`, error);
+    }
   }
 
   /**
@@ -2060,9 +2086,7 @@ export class Dashboard {
       const i = parentList.indexOf(edge);
       if (i >= 0) parentList.splice(i, 1);
     }
-    try {
-      edge.element?.remove?.();
-    } catch {}
+    edge.element?.remove?.();
   }
 
   createContainer(parentContainer, className) {
@@ -2236,7 +2260,9 @@ export class Dashboard {
           // Remove from previous zone listing
           try {
             prev.zoneManager?.innerContainerZone?.removeChild?.(child);
-          } catch {}
+          } catch (error) {
+            console.warn(`flowdash: node ${child.id} could not leave its container:`, error);
+          }
         }
         child.parentNode = parent;
         parent.childNodes = parent.childNodes || [];
@@ -2265,19 +2291,27 @@ export class Dashboard {
           // Update layout for new parent
           try {
             parent.updateChildren?.();
-          } catch {}
+          } catch (error) {
+            console.warn(`flowdash: the children of ${parent.id} could not be updated:`, error);
+          }
           try {
             parent.zoneManager?.update?.();
-          } catch {}
+          } catch (error) {
+            console.warn(`flowdash: the zones of ${parent.id} could not be updated:`, error);
+          }
           try {
             innerZone.updateChildPositions();
-          } catch {}
+          } catch (error) {
+            console.warn(`flowdash: the children of ${parent.id} could not be placed:`, error);
+          }
         } else if (parent.element && child.element) {
           const tgt = parent.element.node();
           const el = child.element.node();
           if (tgt && el && el.parentNode !== tgt) tgt.appendChild(el);
         }
-      } catch {}
+      } catch (error) {
+        console.warn(`flowdash: node ${child.id} could not be moved to ${parent.id}:`, error);
+      }
     };
     for (const node of all) {
       const pids = Array.isArray(node?.data?.parentIds)
@@ -2432,13 +2466,20 @@ export class Dashboard {
 
   /** Brings the view, the minimap and the selection rectangle in line with the layout. */
   _handleDisplayChange() {
+    if (!this.main.zoom) {
+      // Still loading. The view cannot be set yet, so this is done once it can.
+      this._displayChangeBeforeZoom = true;
+      return;
+    }
     const isInitialStabilization = this._displayChangeCount === 0;
     const tLayout = isInitialStabilization ? performance.now() : null;
 
     this._displayChangeCount = (this._displayChangeCount || 0) + 1;
     try {
       this.zoomManager.handleLayoutChange();
-    } catch {}
+    } catch (error) {
+      console.warn('flowdash: the view could not follow the layout:', error);
+    }
 
     if (isInitialStabilization && tLayout) {
       this.performanceMetrics.phases.layoutStabilization = performance.now() - tLayout;
@@ -2446,7 +2487,9 @@ export class Dashboard {
     // Ensure DOM hierarchy is consistent with logical parent/child relationships
     try {
       this.enforceDomHierarchy();
-    } catch {}
+    } catch (error) {
+      console.warn('flowdash: the order of the elements could not be restored:', error);
+    }
 
     // OPTIMIZATION #6: Only update minimap if it's initialized and ready
     if (this._isMinimapReady()) {
@@ -2458,7 +2501,9 @@ export class Dashboard {
         this.minimap.updateViewport(transform);
         this.minimap.updateScaleIndicator?.();
         this.minimap.position();
-      } catch {}
+      } catch (error) {
+        console.warn('flowdash: the minimap could not be updated:', error);
+      }
     }
 
     // Recompute selection bounding box after layout changes (e.g., collapse/expand)
@@ -2491,7 +2536,9 @@ export class Dashboard {
       } else {
         this.clearSelectionBoundingBox?.();
       }
-    } catch {}
+    } catch (error) {
+      console.warn('flowdash: the selection rectangle could not be updated:', error);
+    }
   }
 
   enforceDomHierarchy() {
@@ -2513,17 +2560,23 @@ export class Dashboard {
                 : null);
             parentGroup = innerZone?.getChildContainer?.() || parent.element;
           }
-        } catch {}
+        } catch (error) {
+          console.warn(`flowdash: the container of ${node.id} was not found:`, error);
+        }
         const targetDom = parentGroup?.node?.();
         const el = node.element?.node?.();
         if (!targetDom || !el) return;
         if (el.parentNode !== targetDom) {
           try {
             targetDom.appendChild(el);
-          } catch {}
+          } catch (error) {
+            console.warn(`flowdash: node ${node.id} could not be moved to its container:`, error);
+          }
         }
       });
-    } catch {}
+    } catch (error) {
+      console.warn('flowdash: the order of the elements could not be restored:', error);
+    }
   }
 
   zoomMain(zoomEvent) {
@@ -3519,7 +3572,9 @@ export async function loadDashboardFromFile(mainDivSelector, selectedFile, apply
   if (typeof applySettings === 'function') {
     try {
       applySettings(dashboardData);
-    } catch {}
+    } catch (error) {
+      console.error('flowdash: applySettings threw:', error);
+    }
   }
   const dashboard = new Dashboard(dashboardData);
   dashboard.initialize(mainDivSelector);

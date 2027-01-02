@@ -57,17 +57,15 @@ export default class BaseContainerNode extends BaseNode {
     // InnerContainerZone caches the numeric transform offset as `transformOffset`;
     // we read that directly. Fall back to regex-parsing the `translate(…)`
     // string on legacy zones that haven't populated the cache yet.
-    try {
-      const cs = this.zoneManager?.innerContainerZone?.coordinateSystem;
-      if (cs?.transformOffset && typeof cs.transformOffset.y === 'number') {
-        return cs.transformOffset.y;
-      }
-      const transform = cs?.transform;
-      if (transform && typeof transform === 'string') {
-        const match = transform.match(/translate\(([^,]+),\s*([^)]+)\)/);
-        if (match) return parseFloat(match[2]);
-      }
-    } catch {}
+    const cs = this.zoneManager?.innerContainerZone?.coordinateSystem;
+    if (cs?.transformOffset && typeof cs.transformOffset.y === 'number') {
+      return cs.transformOffset.y;
+    }
+    const transform = cs?.transform;
+    if (transform && typeof transform === 'string') {
+      const match = transform.match(/translate\(([^,]+),\s*([^)]+)\)/);
+      if (match) return parseFloat(match[2]);
+    }
 
     // Legacy fallback (non-zone layout)
     return this.y - this.data.height / 2 + this.containerMargin.top;
@@ -76,17 +74,15 @@ export default class BaseContainerNode extends BaseNode {
   get nestedCorrection_x() {
     // Prefer zone-system derived offset when available (offset from container center to inner content origin).
     // See nestedCorrection_y for the cache rationale.
-    try {
-      const cs = this.zoneManager?.innerContainerZone?.coordinateSystem;
-      if (cs?.transformOffset && typeof cs.transformOffset.x === 'number') {
-        return cs.transformOffset.x;
-      }
-      const transform = cs?.transform;
-      if (transform && typeof transform === 'string') {
-        const match = transform.match(/translate\(([^,]+),\s*([^)]+)\)/);
-        if (match) return parseFloat(match[1]);
-      }
-    } catch {}
+    const cs = this.zoneManager?.innerContainerZone?.coordinateSystem;
+    if (cs?.transformOffset && typeof cs.transformOffset.x === 'number') {
+      return cs.transformOffset.x;
+    }
+    const transform = cs?.transform;
+    if (transform && typeof transform === 'string') {
+      const match = transform.match(/translate\(([^,]+),\s*([^)]+)\)/);
+      if (match) return parseFloat(match[1]);
+    }
 
     // Legacy fallback (non-zone layout)
     return this.x;
@@ -416,7 +412,9 @@ export default class BaseContainerNode extends BaseNode {
     if (this.zoneManager) {
       try {
         this.zoneManager.resize(collapsedWidth, collapsedHeight);
-      } catch {}
+      } catch (error) {
+        console.warn(`flowdash: the zones of ${this.id} could not be resized:`, error);
+      }
     }
 
     // Update parent and disable pre-render mode since user manually changed layout
@@ -456,11 +454,18 @@ export default class BaseContainerNode extends BaseNode {
           if (childEl && childEl.parentNode !== elNode) {
             try {
               elNode.appendChild(childEl);
-            } catch {}
+            } catch (error) {
+              console.warn(
+                `flowdash: node ${child.id} could not be moved to its container:`,
+                error,
+              );
+            }
           }
         });
       }
-    } catch {}
+    } catch (error) {
+      console.warn(`flowdash: the children of ${this.id} could not be moved:`, error);
+    }
 
     this.suspenseDisplayChange = false;
   }
@@ -535,7 +540,9 @@ export default class BaseContainerNode extends BaseNode {
             parentEl.insertBefore(innerEl, edgesEl.nextSibling);
           }
         }
-      } catch {}
+      } catch (error) {
+        console.warn(`flowdash: the edges in ${this.id} could not be put on top:`, error);
+      }
 
       this.childEdges.forEach((edge) => edge.init());
     }
@@ -610,7 +617,9 @@ export default class BaseContainerNode extends BaseNode {
       try {
         const measured = headerZone?.getMinWidth?.();
         if (measured > 0) minHeaderWidth = measured;
-      } catch {}
+      } catch (error) {
+        console.warn(`flowdash: the header of ${this.id} could not be measured:`, error);
+      }
       const headerHeight = headerZone?.getHeaderHeight?.() ?? 20;
 
       const defaultSize = { width: minHeaderWidth, height: headerHeight };
@@ -697,7 +706,9 @@ export default class BaseContainerNode extends BaseNode {
             if (this.zoneManager) this.zoneManager.resize(size.width, size.height);
             this.update();
           }
-        } catch {}
+        } catch (error) {
+          console.warn(`flowdash: the width of ${this.id} could not be updated:`, error);
+        }
       }, 0);
     }
   }
@@ -867,10 +878,17 @@ export default class BaseContainerNode extends BaseNode {
           // Move element under the correct parent group
           try {
             parentNode.appendChild(el);
-          } catch {}
+          } catch (error) {
+            console.warn(
+              `flowdash: node ${childNode.id} could not be moved to its container:`,
+              error,
+            );
+          }
         }
       });
-    } catch {}
+    } catch (error) {
+      console.warn(`flowdash: the children of ${this.id} could not be moved:`, error);
+    }
   }
 
   updateChildren() {
@@ -1084,7 +1102,12 @@ export default class BaseContainerNode extends BaseNode {
                 );
                 desiredParent.appendChild(childNode.element.node());
               }
-            } catch {}
+            } catch (error) {
+              console.warn(
+                `flowdash: node ${childNode.id} could not be moved to its container:`,
+                error,
+              );
+            }
           }
           // Ensure the zone knows about this child (always re-register after zone recreation)
           if (innerZone) {

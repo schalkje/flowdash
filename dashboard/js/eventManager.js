@@ -14,9 +14,7 @@ export class EventManager {
     if (handlers.onDblClick) {
       element.on('dblclick', (event) => {
         event.stopPropagation();
-        try {
-          event.preventDefault?.();
-        } catch {}
+        event.preventDefault?.();
         handlers.onDblClick(event, node);
       });
     }
@@ -43,9 +41,7 @@ export class EventManager {
 
     element.on('dblclick', (event) => {
       event.stopPropagation();
-      try {
-        event.preventDefault?.();
-      } catch {}
+      event.preventDefault?.();
       // Pass the original node through so bubbling preserves the clicked target
       node.handleDblClicked(event, node);
     });
