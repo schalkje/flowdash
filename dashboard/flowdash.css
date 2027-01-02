@@ -518,8 +518,8 @@ svg.canvas {
   stroke: var(--fd-status-late-accent) !important;
 }
 
-/* A title bar with a colour of its own would hide the red border */
-.collapsed[status='Late'] > .zone-header > .header-background {
+/* A title bar with a colour of its own would hide the red border, also under the mouse */
+.collapsed[status='Late'] > .zone-header > .header-background.header-background {
   fill: transparent !important;
   stroke: none !important;
 }

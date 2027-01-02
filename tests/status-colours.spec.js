@@ -189,6 +189,15 @@ for (const theme of [...Object.keys(COLOURS), ...OTHER_THEMES]) {
     const bar = page.locator('#collapsed-Late > .zone-header > .header-background');
     await expect(bar).toHaveCSS('fill', 'rgba(0, 0, 0, 0)');
     await expect(bar).toHaveCSS('stroke', 'none');
+
+    // Themes name the types in lowercase in their rules for the mouse.
+    await page.evaluate(() =>
+      document.getElementById('collapsed-Late').classList.add('foundation'),
+    );
+    await bar.hover({ force: true }); // the title lies over the middle of the bar
+    expect(await bar.evaluate((element) => element.matches('.foundation:hover *'))).toBe(true);
+    await expect(bar).toHaveCSS('fill', 'rgba(0, 0, 0, 0)');
+    await expect(bar).toHaveCSS('stroke', 'none');
   });
 }
 
