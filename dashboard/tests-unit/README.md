@@ -51,7 +51,7 @@ The starting threshold is **50% statements / 40% branches / 50% functions / 50% 
 | `utils.test.js`           | `computeBoundingBox` for centered nodes, defaults, single-node, negatives. (DOM-dependent helpers in `utils.js` are deferred to integration.)                     |
 | `configManager.test.js`   | `deepMerge` semantics (recurse vs replace, array-as-scalar, no mutation), `mergeWithDefaults` for prod and demo, `validateSettings` aggregation, helper freshness |
 | `devServer.test.js`       | the development server of `npm start` serves the page, and a bundle with the library and the reload client                                                        |
-| `getTextWidth.test.js`    | a text is measured once in a turn of the browser, and again in a later turn                                                                                       |
+| `getTextWidth.test.js`    | a text is measured once while a dashboard is built, and with each call at other times                                                                             |
 | `geometryManager.test.js` | bounding-box, container size with margins, minimum-size fallbacks, position adjustment, edges & center                                                            |
 | `statusManager.test.js`   | aggregate-status priority, special SKIPPED+UPDATED → UPDATED case, DISABLED filtering, collapse rules, classification helpers                                     |
 

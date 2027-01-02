@@ -14,9 +14,8 @@ Calculates the width of text elements for layout purposes:
 
 ```javascript
 export function getTextWidth(text) {
-  const key = `${document.documentElement.getAttribute('data-theme')}|${text}`;
-  const measured = measuredWidths.get(key);
-  if (measured !== undefined) return measured;
+  const kept = keptWidths?.get(text);
+  if (kept !== undefined) return kept;
 
   // Create a temporary SVG element
   const svg = d3.select('body').append('svg').attr('class', 'temp-svg');
@@ -34,8 +33,7 @@ export function getTextWidth(text) {
   // Remove the temporary SVG element
   svg.remove();
 
-  if (measuredWidths.size === 0) queueMicrotask(() => measuredWidths.clear());
-  measuredWidths.set(key, width);
+  keptWidths?.set(text, width);
 
   return width;
 }
@@ -47,7 +45,17 @@ export function getTextWidth(text) {
 const labelWidth = getTextWidth('node Label');
 ```
 
-**Performance Note:** Measuring adds an element and makes the browser lay out the page. The function therefore keeps each width, per theme, until the browser gets a turn (a microtask clears them). A change of theme with `flowdashTheme.set()` needs no extra step. A page that changes the font in another way must let the browser have a turn, for example with `await Promise.resolve()`, before it builds a dashboard or changes a text.
+**Performance Note:** Measuring adds an element and makes the browser lay out the page. While the nodes of a dashboard are built, `keepTextWidths()` keeps each width, so that a text is measured once. At any other time a text is measured again with each call, so a change of theme or font needs no extra step.
+
+### keepTextWidths
+
+**File:** `utils.js`
+
+Runs a function and measures each text only once in that time. The function must not change styles or fonts, and must not wait:
+
+```javascript
+keepTextWidths(() => rootNode.init());
+```
 
 ## Bounding Box Calculations
 

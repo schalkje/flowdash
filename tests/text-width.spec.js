@@ -1,28 +1,46 @@
-// A kept text width is not used after a change of theme (#29).
+// Text widths are kept only while a dashboard is built (#29).
 import { test, expect } from '@playwright/test';
-import { gotoAndReady } from './helpers/ready.js';
+import { FIXTURE_URL } from './helpers/api-hooks.js';
 
-test('a text is measured again after a change of theme in the same turn', async ({ page }) => {
-  await gotoAndReady(page, '/themes/02_theme-overview.html');
-  // The first switch adds the stylesheets; wait until both themes have loaded
-  for (const theme of ['brutalism', 'light']) {
-    await page.evaluate((name) => window.flowdashTheme.set(name), theme);
-    await page.waitForFunction(
-      (name) => document.querySelector(`link[data-flowdash-theme="${name}"]`)?.sheet,
-      theme,
-    );
-  }
+test.beforeEach(async ({ page }) => {
+  await page.goto(FIXTURE_URL);
+  await page.waitForFunction(() => typeof window.buildDashboard === 'function');
+});
 
+test('a text is measured again after a change of font in the same turn', async ({ page }) => {
   const widths = await page.evaluate(async () => {
     const { getTextWidth } = await import('/dashboard/js/utils.js');
-    const text = 'Some label to measure';
-    const light = getTextWidth(text);
-    window.flowdashTheme.set('brutalism');
-    const sameTurn = getTextWidth(text);
-    await new Promise((resolve) => setTimeout(resolve));
-    return { light, sameTurn, laterTurn: getTextWidth(text) };
+    const style = document.head.appendChild(document.createElement('style'));
+    const measure = (size) => {
+      style.textContent = `text { font-size: ${size}px !important; }`;
+      return getTextWidth('Some label to measure');
+    };
+    return [measure(10), measure(20)];
   });
 
-  expect(widths.laterTurn).not.toBe(widths.light);
-  expect(widths.sameTurn).toBe(widths.laterTurn);
+  expect(widths[1]).toBeGreaterThan(widths[0] * 1.5);
+});
+
+test('a text that many nodes have is measured once for a dashboard', async ({ page }) => {
+  const measured = await page.evaluate(async () => {
+    let count = 0;
+    const original = SVGGraphicsElement.prototype.getBBox;
+    SVGGraphicsElement.prototype.getBBox = function (...args) {
+      if (this.parentNode?.matches?.('.temp-svg') && this.textContent === 'Same') count++;
+      return original.apply(this, args);
+    };
+    const children = Array.from({ length: 20 }, (_, i) => ({
+      id: `n${i}`,
+      label: 'Same',
+      type: 'Node',
+    }));
+    await window.buildDashboard({
+      settings: { toggleCollapseOnStatusChange: false },
+      nodes: [{ id: 'lane', label: 'Lane', type: 'Lane', children }],
+      edges: [],
+    });
+    return count;
+  });
+
+  expect(measured).toBe(1);
 });

@@ -1,15 +1,26 @@
-// Measuring a text makes the browser lay out the page again. While a dashboard is
-// built, the same texts are measured many times without giving the browser a turn.
-// The widths are therefore kept until then, per theme: a page can change the theme and
-// build a dashboard in the same turn.
-const measuredWidths = new Map();
+// Widths of the texts measured during keepTextWidths(); null outside it
+let keptWidths = null;
+
+/**
+ * Runs `build` and measures each text only once in that time. Measuring makes the
+ * browser lay out the page again, and a dashboard has the same texts many times.
+ * `build` must not change styles or fonts, and must not wait.
+ */
+export function keepTextWidths(build) {
+  const outer = keptWidths;
+  keptWidths = new Map();
+  try {
+    return build();
+  } finally {
+    keptWidths = outer;
+  }
+}
 
 // Function to compute the width of a text element
 export function getTextWidth(text) {
   //, fontSize, fontFamily) {
-  const key = `${document.documentElement.getAttribute('data-theme')}|${text}`;
-  const measured = measuredWidths.get(key);
-  if (measured !== undefined) return measured;
+  const kept = keptWidths?.get(text);
+  if (kept !== undefined) return kept;
 
   // Create a temporary SVG element
   const svg = d3.select('body').append('svg').attr('class', 'temp-svg');
@@ -29,8 +40,7 @@ export function getTextWidth(text) {
   // Remove the temporary SVG element
   svg.remove();
 
-  if (measuredWidths.size === 0) queueMicrotask(() => measuredWidths.clear());
-  measuredWidths.set(key, width);
+  keptWidths?.set(text, width);
 
   return width;
 }

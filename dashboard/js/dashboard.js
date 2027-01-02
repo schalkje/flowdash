@@ -1,6 +1,6 @@
 import { createNode, createNodes } from './node.js';
 import { getRegisteredNodeTypes } from './nodeRegistry.js';
-import { getBoundingBoxRelativeToParent } from './utils.js';
+import { getBoundingBoxRelativeToParent, keepTextWidths } from './utils.js';
 import { createMarkers } from './markers.js';
 import { createEdges, createInternalEdge } from './edge.js';
 import { createNode as createNodeFromFactory } from './node.js';
@@ -939,7 +939,7 @@ export class Dashboard {
     rootNode.__dashboard = this;
 
     // Call init - this runs synchronously
-    rootNode.init();
+    keepTextWidths(() => rootNode.init());
   }
 
   /**

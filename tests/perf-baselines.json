@@ -81,7 +81,7 @@
         "zoomSetup": 400,
         "total": 1400
       },
-      "_note": "Showcase page with every status, 121 nodes. Recorded on 2027-01-02 on a busy Snapdragon X1E laptop, in a median of three runs: 8.1 s before and 1.2 s after text widths were kept during a turn of the browser (issue 29)."
+      "_note": "Showcase page with every status, 121 nodes. Recorded on 2027-01-02 on a busy Snapdragon X1E laptop, in a median of three runs: 8.1 s before and 1.2 s after text widths were kept while the nodes are built (issue 29)."
     }
   },
   "fastPathRatio": {
