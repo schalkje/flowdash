@@ -14,7 +14,8 @@ Calculates the width of text elements for layout purposes:
 
 ```javascript
 export function getTextWidth(text) {
-  const measured = measuredWidths.get(text);
+  const key = `${document.documentElement.getAttribute('data-theme')}|${text}`;
+  const measured = measuredWidths.get(key);
   if (measured !== undefined) return measured;
 
   // Create a temporary SVG element
@@ -34,7 +35,7 @@ export function getTextWidth(text) {
   svg.remove();
 
   if (measuredWidths.size === 0) queueMicrotask(() => measuredWidths.clear());
-  measuredWidths.set(text, width);
+  measuredWidths.set(key, width);
 
   return width;
 }
@@ -46,7 +47,7 @@ export function getTextWidth(text) {
 const labelWidth = getTextWidth('node Label');
 ```
 
-**Performance Note:** Measuring adds an element and makes the browser lay out the page. The function therefore keeps each width until the browser gets a turn (a microtask clears them). The styles and fonts cannot change before that, so a change of theme needs no extra step. A text that is measured again in the same turn costs nothing.
+**Performance Note:** Measuring adds an element and makes the browser lay out the page. The function therefore keeps each width, per theme, until the browser gets a turn (a microtask clears them). A change of theme with `flowdashTheme.set()` needs no extra step. A page that changes the font in another way must let the browser have a turn, for example with `await Promise.resolve()`, before it builds a dashboard or changes a text.
 
 ## Bounding Box Calculations
 

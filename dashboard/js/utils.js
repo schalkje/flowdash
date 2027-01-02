@@ -1,12 +1,14 @@
 // Measuring a text makes the browser lay out the page again. While a dashboard is
 // built, the same texts are measured many times without giving the browser a turn.
-// The styles and fonts do not change in that time, so the widths are kept until then.
+// The widths are therefore kept until then, per theme: a page can change the theme and
+// build a dashboard in the same turn.
 const measuredWidths = new Map();
 
 // Function to compute the width of a text element
 export function getTextWidth(text) {
   //, fontSize, fontFamily) {
-  const measured = measuredWidths.get(text);
+  const key = `${document.documentElement.getAttribute('data-theme')}|${text}`;
+  const measured = measuredWidths.get(key);
   if (measured !== undefined) return measured;
 
   // Create a temporary SVG element
@@ -28,7 +30,7 @@ export function getTextWidth(text) {
   svg.remove();
 
   if (measuredWidths.size === 0) queueMicrotask(() => measuredWidths.clear());
-  measuredWidths.set(text, width);
+  measuredWidths.set(key, width);
 
   return width;
 }
