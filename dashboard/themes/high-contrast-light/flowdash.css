@@ -67,7 +67,7 @@
 
   /* The status Late: neutral, with a red border and label */
   --fd-status-late: #e8e8e8;
-  --fd-status-late-accent: #a30000;
+  --fd-status-late-accent: #990000;
   --fd-status-late-expanded-opacity: 0.5;
 }
 

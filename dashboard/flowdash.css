@@ -497,6 +497,12 @@ svg.canvas {
 .collapsed[status='Late'] > .zone-container > .container-shape {
   fill: var(--fd-status-late) !important;
   fill-opacity: 1 !important;
+  stroke-opacity: 1 !important;
+}
+
+/* A selected node has the selection border instead */
+:not(.selected) > .shape.shape[status='Late'],
+.collapsed[status='Late'] > .zone-container > .container-shape {
   stroke: var(--fd-status-late-accent) !important;
 }
 
@@ -508,6 +514,7 @@ svg.canvas {
 .Foundation.expanded[status='Late'] > .zone-container > .container-shape {
   fill: var(--fd-status-late) !important;
   fill-opacity: var(--fd-status-late-expanded-opacity) !important;
+  stroke-opacity: 1 !important;
   stroke: var(--fd-status-late-accent) !important;
 }
 
@@ -517,8 +524,12 @@ svg.canvas {
   stroke: none !important;
 }
 
+/* Like their borders, the titles of expanded lanes and columns ignore the status */
 [status='Late'] > .label.label.label,
-[status='Late'] > .zone-header > .header-text.header-text {
+.collapsed[status='Late'] > .zone-header > .header-text.header-text,
+:is(.adapter, .Adapter, .mart, .Mart, .foundation, .Foundation).expanded[status='Late']
+  > .zone-header
+  > .header-text.header-text {
   fill: var(--fd-status-late-accent) !important;
 }
 

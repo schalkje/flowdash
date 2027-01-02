@@ -375,7 +375,9 @@ text,
   stroke: #000 !important;
 }
 /* On the black title bar of an expanded container: a lighter red */
-.expanded[status='Late'] > .zone-header > .header-text.header-text {
+:is(.adapter, .Adapter, .mart, .Mart, .foundation, .Foundation).expanded[status='Late']
+  > .zone-header
+  > .header-text.header-text {
   fill: #ff6b6b !important;
 }
 .collapsed[status='Warning'] > .zone-header > .header-background {

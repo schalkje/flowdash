@@ -78,7 +78,7 @@ async function openInTheme(page, theme) {
     }
   });
   await settled(page);
-  await page.addStyleTag({ url: `/dashboard/themes/${theme}/flowdash.css` });
+  if (theme) await page.addStyleTag({ url: `/dashboard/themes/${theme}/flowdash.css` });
   // A colour that is still changing would be read half way.
   await page.addStyleTag({
     content: '* { transition: none !important; animation: none !important; }',
@@ -100,6 +100,7 @@ const look = (page, id) =>
       fill: style.fill,
       opacity: Number(style.fillOpacity),
       border: style.stroke,
+      borderOpacity: Number(style.strokeOpacity),
       pattern: style.strokeDasharray,
       label: getComputedStyle(label).fill,
     };
@@ -108,6 +109,20 @@ const look = (page, id) =>
 const isRed = (colour) => {
   const [red, green, blue] = colour.match(/[\d.]+/g).map(Number);
   return red > green + 80 && red > blue + 80;
+};
+
+/** The contrast between two colours, as WCAG defines it. */
+const contrast = (...colours) => {
+  const [light, dark] = colours
+    .map((colour) => {
+      const [red, green, blue] = colour.match(/[\d.]+/g).map((value) => {
+        const part = Number(value) / 255;
+        return part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+    })
+    .sort((a, b) => b - a);
+  return (light + 0.05) / (dark + 0.05);
 };
 
 const COLOURS = {
@@ -150,6 +165,7 @@ for (const [theme, colours] of Object.entries(COLOURS)) {
         fill: colours.fill,
         opacity: kind === 'expanded' ? colours.expandedOpacity : 1,
         border: colours.late,
+        borderOpacity: 1,
         label: colours.late,
       });
     }
@@ -176,6 +192,37 @@ for (const theme of [...Object.keys(COLOURS), ...OTHER_THEMES]) {
   });
 }
 
+for (const theme of [...Object.keys(COLOURS), ...OTHER_THEMES]) {
+  test(`${theme}: the title of an expanded lane ignores the status`, async ({ page }) => {
+    await openInTheme(page, theme);
+    const before = await look(page, 'lane-Late');
+    await page.evaluate(() => {
+      /** @type {any} */ (window).dashboard.main.root.getNode('lane-Late').status = 'Late';
+    });
+    const after = await look(page, 'lane-Late');
+    expect(after.status).toBe('Late');
+    expect(after.label).toBe(before.label);
+  });
+}
+
+for (const theme of [null, ...Object.keys(COLOURS), ...OTHER_THEMES]) {
+  test(`${theme ?? 'no theme'}: a selected late node has the border of any selected node`, async ({
+    page,
+  }) => {
+    await openInTheme(page, theme);
+    await page.evaluate(() => {
+      for (const id of ['rect-Late', 'rect-Delayed', 'circle-Late', 'circle-Delayed']) {
+        document.getElementById(id).classList.add('selected');
+      }
+    });
+    for (const kind of ['rect', 'circle']) {
+      const late = await look(page, `${kind}-Late`);
+      const other = await look(page, `${kind}-Delayed`);
+      expect.soft(late.border, kind).toBe(other.border);
+    }
+  });
+}
+
 for (const theme of OTHER_THEMES) {
   test(`${theme}: Late differs from Unknown and Delayed`, async ({ page }) => {
     await openInTheme(page, theme);
@@ -184,6 +231,10 @@ for (const theme of OTHER_THEMES) {
       expect.soft(late.status, kind).toBe('Late');
       for (const colour of [late.border, late.label]) {
         expect.soft(isRed(colour), `${kind}: ${colour} is red`).toBe(true);
+      }
+      expect.soft(late.borderOpacity, `${kind}: opacity of the border`).toBe(1);
+      if (theme.startsWith('high-contrast') && kind !== 'expanded') {
+        expect.soft(contrast(late.label, late.fill), `${kind}: contrast`).toBeGreaterThan(7);
       }
       for (const status of ['Unknown', 'Delayed']) {
         const other = await look(page, `${kind}-${status}`);
