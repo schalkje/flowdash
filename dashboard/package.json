@@ -19,7 +19,7 @@
     "build": "webpack --mode production",
     "prepack": "npm run build",
     "build:analyze": "webpack --mode production --env analyze",
-    "start": "webpack serve --open --mode development",
+    "start": "webpack serve --mode development",
     "test:unit": "vitest run",
     "test:unit:watch": "vitest",
     "test:coverage": "vitest run --coverage"
@@ -50,6 +50,7 @@
     "vitest": "^5.1.2",
     "webpack": "^5",
     "webpack-bundle-analyzer": "^4.10.2",
-    "webpack-cli": "^5"
+    "webpack-cli": "^5",
+    "webpack-dev-server": "^6.5.0"
   }
 }

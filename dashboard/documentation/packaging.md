@@ -35,8 +35,10 @@ From `dashboard/`:
 ```bash
 npm run build            # production build → dashboard/dist/flowdash.min.js
 npm run build:analyze    # same, plus opens bundle-analyzer at http://127.0.0.1:8888
-npm start                # webpack-dev-server with hot reload (no dist write)
+npm start                # development server, opens the dashboard (no dist write)
 ```
+
+`npm start` opens `dashboard/flowdash-bundle.html` on a free port from 8080, with a bundle of the current code that is not minified. The page reloads after a change in `dashboard/js/`, in a stylesheet or in an HTML file of `dashboard/`. The server serves the whole repository, to this computer only. Use `npm start -- --no-open` to open no browser.
 
 Open `dashboard/flowdash-bundle.html` over the static server (`python -m http.server 8000` from repo root) to smoke-test the freshly built bundle — it loads `dist/flowdash.min.js` and `flowdash.css`.
 
