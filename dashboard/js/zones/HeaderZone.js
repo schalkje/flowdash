@@ -276,7 +276,7 @@ export class HeaderZone extends BaseZone {
     }
 
     // Check if we have a cached result and the text hasn't changed
-    const currentText = this.node?.data?.label || this.node?.data?.name || '';
+    const currentText = String(this.node?.data?.label || this.node?.data?.name || '');
     const currentIsContainer = this.node?.isContainer || false;
 
     // Cache key includes text content and container state
@@ -450,7 +450,7 @@ export class HeaderZone extends BaseZone {
    * Get fallback minimum width when cache is not available
    */
   _getFallbackMinWidth() {
-    const text = this.node?.data?.label || this.node?.data?.name || '';
+    const text = String(this.node?.data?.label || this.node?.data?.name || '');
     const textWidth = text.length * 8; // Rough approximation
     const leftPadding = this.padding || 0;
     const rightPadding = this.padding || 0;
@@ -474,7 +474,7 @@ export class HeaderZone extends BaseZone {
    * Get current cache key for comparison
    */
   _getCurrentCacheKey() {
-    const currentText = this.node?.data?.label || this.node?.data?.name || '';
+    const currentText = String(this.node?.data?.label || this.node?.data?.name || '');
     const currentIsContainer = this.node?.isContainer || false;
     return `${currentText}|${currentIsContainer}`;
   }
@@ -512,7 +512,7 @@ export class HeaderZone extends BaseZone {
   updateText() {
     if (!this.textElement) return;
 
-    const text = this.node.data.label || this.node.data.name || '';
+    const text = String(this.node.data.label || this.node.data.name || '');
 
     // Clear cache if text content has changed
     if (this._lastTextContent !== text) {

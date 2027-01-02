@@ -402,6 +402,48 @@ test.describe('Equal widths in a lane', () => {
     }
   });
 
+  test('a folded container fits in its lane when its title has wide letters', async ({ page }) => {
+    const small = { layout: { layoutMode: 'auto-size', minimumWidth: 20 } };
+    for (const label of ['顧客データウェアハウス管理基盤', 'CUSTOMER DATA WAREHOUSE MMM']) {
+      const inner = box('Lane', 'l', [node('x', 'x', small)], { label });
+      await load(page, data(box('Lane', 'root', [inner, node('a', 'a', small)])));
+      await fold(page, 'l');
+      expect(await notFilling(page), label).toEqual([]);
+      const now = await widths(page);
+      expect(now.a, label).toBe(now.l);
+    }
+  });
+
+  test('a title can be a number', async ({ page }) => {
+    const inner = box('Lane', 'l', [node('x')], { label: 2024 });
+    await load(page, data(box('Lane', 'root', [node('a'), inner])));
+    for (const width of Object.values(await widths(page))) expect(width).toBeGreaterThan(100);
+    expect(await notFilling(page)).toEqual([]);
+  });
+
+  test('relayout() moves what is at the sides of a changed rectangle', async ({ page }) => {
+    const wrong = { preValidationState: { state: 'error' } };
+    const root = box('Lane', 'root', [node('a', 'a', wrong), node('b', 'b', wrong)]);
+    await load(page, data(root, { showConnectionPoints: true }));
+    const sides = (id) =>
+      page.evaluate((i) => {
+        const e = /** @type {any} */ (window).dashboard.main.root.getNode(i).element.node();
+        const left = (q) => e.querySelector(q)?.getBoundingClientRect().left;
+        return ['.connection-point.side-left', '[class*="validation"]'].map((q) =>
+          Math.round(left(q) - left('rect.shape')),
+        );
+      }, id);
+    expect(await sides('a')).toEqual(await sides('b'));
+    await page.evaluate(async (label) => {
+      const { dashboard } = /** @type {any} */ (window);
+      dashboard.main.root.getNode('a').redrawText(label);
+      await dashboard.relayout('a');
+    }, LONG);
+    const moved = await sides('a');
+    expect(moved.every(Number.isFinite)).toBe(true);
+    expect(moved).toEqual(await sides('b'));
+  });
+
   test('a folded container stays folded when it gets a node', async ({ page }) => {
     for (const type of ['Group', 'Lane', 'Columns']) {
       await load(

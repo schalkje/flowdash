@@ -615,7 +615,7 @@ export default class BaseContainerNode extends BaseNode {
       };
     } else {
       // Normal mode: calculate minimum size from header zone.
-      const labelText = this.data.label || '';
+      const labelText = String(this.data.label || '');
       const fallbackLabelWidth = labelText.length * 8 + 36;
       const headerZone = this.zoneManager?.headerZone;
       let minHeaderWidth = fallbackLabelWidth;

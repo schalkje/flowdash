@@ -826,7 +826,9 @@ export default class BaseNode {
     if (this.isContainer && this.collapsed) {
       // When collapsed, always use minimumSize, not data.width
       // This ensures we get the correct collapsed size even if data.width hasn't been updated yet
-      return this.minimumSize?.width || 20; // Default minimum width
+      // The measured title can be wider than the estimate in minimumSize
+      const titleWidth = this.zoneManager?.headerZone?.getMinWidth() || 0;
+      return Math.max(this.minimumSize?.width || 20, titleWidth); // Default minimum width
     }
     return this._ownWidth ?? this.data.width;
   }
@@ -856,7 +858,7 @@ export default class BaseNode {
    * @param {number} width - 0 to go back to the own width
    */
   fillWidth(width) {
-    if (!this.fillsLane) return;
+    if (!this.fillsLane || !Number.isFinite(width)) return;
 
     const ownWidth = this.getOwnWidth();
     this._fillWidth = width;

@@ -76,6 +76,7 @@ const CHANGING_ASYNC_METHODS = [
   'addNode',
   'batch',
   'panToBounds',
+  'relayout',
   'removeEdge',
   'removeNode',
   'revealNode',
@@ -1995,7 +1996,12 @@ export class Dashboard {
    */
   async relayout(nodeId) {
     const node = this._requireNode(nodeId, 'relayout');
-    if (node.isContainer) node.refreshMinimumWidth();
+    if (node.isContainer) {
+      node.refreshMinimumWidth();
+    } else if (node.element) {
+      // Also moves what is at its sides, such as connection points
+      node.resize({ width: node.getOwnWidth(), height: node.data.height }, true);
+    }
     const container = node.isContainer ? node : node.parentNode || node;
     this._layOutAgain([container]);
     this._scheduleAfterMutation(container);
