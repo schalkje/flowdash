@@ -84,8 +84,8 @@ A comprehensive collection of visual themes for the FlowDash dashboard system. E
 
 1. **Choose a theme** from the collection above
 2. **View the documentation** to understand the design principles
-3. **Copy the CSS file** to your project, next to the base `flowdash.css`
-4. **Apply the theme** by including the base `flowdash.css`, then the CSS of the theme, and setting the appropriate data attribute
+3. **Copy the CSS file** to your project
+4. **Apply the theme** by including the CSS and setting the appropriate data attribute
 
 ## 📁 File Structure
 
@@ -115,7 +115,7 @@ _Need help choosing? Start with the Light theme for maximum compatibility, or Da
 
 ## The status Late
 
-The rules for `Late` are in the base `flowdash.css`; a theme sets only the colours:
+The rules for `Late` are the same in the base `flowdash.css` and in every theme, so that a page can load a theme alone. `dashboard/tests-unit/lateStyles.test.js` checks that they stay the same. A theme sets the colours:
 
 - `--fd-status-late`: the fill, the same neutral colour as `Unknown`.
 - `--fd-status-late-accent`: the red of the border and the label.

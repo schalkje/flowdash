@@ -43,8 +43,8 @@ const nodesWith = (status) => {
   ];
 };
 
-/** Opens a dashboard with Unknown, Late and Delayed nodes in a theme, on top of the base styles. */
-async function openInTheme(page, theme) {
+/** Opens a dashboard with Unknown, Late and Delayed nodes in a theme, on top of the base styles or without them. */
+async function openInTheme(page, theme, { base = true } = {}) {
   const defaults = baselineData();
   await loadDashboard(page, {
     ...defaults,
@@ -78,6 +78,11 @@ async function openInTheme(page, theme) {
     }
   });
   await settled(page);
+  if (!base) {
+    await page.evaluate(() =>
+      document.querySelectorAll('link[rel="stylesheet"]').forEach((link) => link.remove()),
+    );
+  }
   if (theme) await page.addStyleTag({ url: `/dashboard/themes/${theme}/flowdash.css` });
   // A colour that is still changing would be read half way.
   await page.addStyleTag({
@@ -178,6 +183,18 @@ for (const theme of [...Object.keys(COLOURS), ...OTHER_THEMES]) {
     const inLate = await look(page, 'expanded-Late-raw');
     expect(inLate.status).toBe('Updated');
     expect(inLate).toEqual(await look(page, 'expanded-Unknown-raw'));
+  });
+}
+
+for (const theme of [...Object.keys(COLOURS), ...OTHER_THEMES]) {
+  test(`${theme}: Late looks the same without the base styles`, async ({ page }) => {
+    await openInTheme(page, theme);
+    const withBase = [];
+    for (const kind of KINDS) withBase.push(await look(page, `${kind}-Late`));
+    await openInTheme(page, theme, { base: false });
+    for (const [i, kind] of KINDS.entries()) {
+      expect.soft(await look(page, `${kind}-Late`), kind).toEqual(withBase[i]);
+    }
   });
 }
 
