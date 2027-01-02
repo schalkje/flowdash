@@ -750,11 +750,12 @@ export default class BaseContainerNode extends BaseNode {
 
   initChildren() {
     // When this container is drawn again, nodes can have been added or removed
-    const children = this._hasCreatedChildren
-      ? this.childNodes.map((child) => child.data)
-      : this.data.children;
+    const planned = this._hasCreatedChildren ? [] : (this.data.children ?? []);
+    const plannedIds = new Set(planned.map((child) => child.id));
+    const added = this.childNodes.filter((child) => !plannedIds.has(child.id));
+    const children = [...planned, ...added.map((child) => child.data)];
     this._hasCreatedChildren = true;
-    if (!children || children.length === 0) {
+    if (children.length === 0) {
       return;
     }
 
@@ -829,6 +830,11 @@ export default class BaseContainerNode extends BaseNode {
           }
         }
         // Don't call init() on existing children that are drawn - they're already initialized
+      }
+
+      // Nodes that were added before the others were created come last
+      if (planned.length > 0 && added.length > 0) {
+        this.childNodes = this.childNodes.filter((child) => !added.includes(child)).concat(added);
       }
 
       if (this.settings?.isDebug) {

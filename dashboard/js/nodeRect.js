@@ -221,7 +221,7 @@ export default class RectangularNode extends BaseNode {
 
     // Not on the canvas now, as its container is folded: it is drawn later
     if (!this.element) {
-      this.setOwnWidth(this.widthForLabel());
+      if (label !== undefined) this.setOwnWidth(this.widthForLabel());
       return;
     }
 
@@ -230,7 +230,7 @@ export default class RectangularNode extends BaseNode {
     // the DOM rect/label and skip the layout-mode branches. The dashboard calls
     // this again when it has cleared that data.
     if (this.hasPrerenderData) {
-      this._redrawAfterPrerender = true;
+      (this._redrawAfterPrerender ??= []).push([label, width]);
       this.element
         .select('rect')
         .attr('width', this.data.width)

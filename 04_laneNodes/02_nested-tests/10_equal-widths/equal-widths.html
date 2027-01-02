@@ -89,7 +89,10 @@
 
       function build(data) {
         flowdash?.destroy();
+        // The Settings panel can have changed the setting
         allLanes.checked = data.settings.equalLaneWidths !== false;
+        const lane = data.nodes[0].children.find((child) => child.id === 'rectangles');
+        oneLane.checked = lane.layout?.equalWidths ?? allLanes.checked;
         labelBtn.textContent = 'Longer label';
         nodeBtn.textContent = 'Add a wide node';
         flowdash = new flowDashboard.Dashboard(data);

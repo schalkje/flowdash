@@ -477,6 +477,65 @@ test.describe('Equal widths in a lane', () => {
     }
   });
 
+  test('a node in a container that was empty or not drawn yet is there after unfolding', async ({
+    page,
+  }) => {
+    const drawn = () =>
+      page.evaluate(() => {
+        const c = /** @type {any} */ (window).dashboard.main.root.getNode('c');
+        return c.childNodes.map((n) => [
+          n.id,
+          Boolean(n.element?.node()?.isConnected),
+          Math.round(n.y),
+        ]);
+      });
+    const add = (parent, child) =>
+      page.evaluate(
+        ([p, n]) => /** @type {any} */ (window).dashboard.addNode(p, n),
+        /** @type {[string, any]} */ ([parent, child]),
+      );
+    const lane = (children) => data(box('Lane', 'root', [box('Lane', 'p', children), node('a')]));
+    const load3 = async () => {
+      await load(page, lane([box('Lane', 'c', [node('x'), node('y'), node('z')])]));
+      return drawn();
+    };
+    const expected = await load3();
+
+    // Empty, and folded away
+    await load(page, lane([box('Lane', 'c', [])]));
+    await fold(page, 'p');
+    for (const id of ['x', 'y', 'z']) await add('c', node(id));
+    await fold(page, 'p', false);
+    expect(await drawn()).toEqual(expected);
+
+    // Added itself while it could not be drawn
+    await load(page, lane([node('b')]));
+    await fold(page, 'p');
+    await add('p', box('Lane', 'c', [node('x')]));
+    for (const id of ['y', 'z']) await add('c', node(id));
+    await fold(page, 'p', false);
+    expect(await drawn()).toEqual(expected);
+
+    // Empty at first, filled, folded away and filled further
+    await load(page, lane([box('Lane', 'c', [])]));
+    for (const id of ['x', 'y']) await add('c', node(id));
+    await fold(page, 'p');
+    await fold(page, 'p', false);
+    await add('c', node('z'));
+    await settled(page);
+    expect(await drawn()).toEqual(expected);
+  });
+
+  test('redrawText() with only a width works for a node that is not drawn', async ({ page }) => {
+    await load(page, data(box('Lane', 'root', [box('Lane', 'l', [node('x')]), node('a')])));
+    await fold(page, 'l');
+    await page.evaluate(() =>
+      /** @type {any} */ (window).dashboard.main.root.getNode('x').redrawText(undefined, 300),
+    );
+    await fold(page, 'l', false);
+    expect((await widths(page)).x).toBe(300);
+  });
+
   test('a removed node stays away after folding around it', async ({ page }) => {
     await load(
       page,
@@ -510,6 +569,15 @@ test.describe('Equal widths in a lane', () => {
       const { c: short } = await widths(page);
       expect((await relayout(title))[0], type).toBeCloseTo(long, 0);
       expect((await relayout('c'))[0], type).toBeCloseTo(short, 0);
+
+      // Unfolded, a title with wide letters is not cut off
+      await fold(page, 'c', false);
+      await relayout('W'.repeat(16));
+      const shown = await page.evaluate(() => {
+        const c = /** @type {any} */ (window).dashboard.main.root.getNode('c');
+        return c.zoneManager.headerZone.textElement.node().textContent;
+      });
+      expect(shown, type).toBe('W'.repeat(16));
     }
   });
 
@@ -525,6 +593,7 @@ test.describe('Equal widths in a lane', () => {
       ['addNode', ['in', { id: 'new', label: `${LONG} ${LONG}`, type: 'Node' }]],
       ['removeNode', ['w']],
       ['redrawText', [`${LONG} ${LONG}`]],
+      ['redrawText', [undefined, 500]],
     ];
     for (const [method, args] of changes) {
       const change = async (source_) => {
@@ -862,6 +931,7 @@ test.describe('Equal widths in a lane', () => {
     await page.getByLabel('Equal lane widths').uncheck();
     await expect.poll(() => size('source')).toBeLessThan(start.inner);
     await expect(page.getByLabel('All lanes')).not.toBeChecked();
+    await expect(page.getByLabel('Lane "Labels"')).not.toBeChecked();
     expect(errors).toEqual([]);
   });
 });

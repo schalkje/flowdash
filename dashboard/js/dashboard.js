@@ -477,8 +477,8 @@ export class Dashboard {
         delete node.data.prerender;
       }
       node._hasPrerenderData = false;
-      if (node._redrawAfterPrerender) relabelled.push(node);
-      node._redrawAfterPrerender = false;
+      if (node._redrawAfterPrerender) relabelled.push([node, node._redrawAfterPrerender]);
+      node._redrawAfterPrerender = null;
 
       // Clear pre-render mode from zone manager and zones
       if (node.zoneManager) {
@@ -498,7 +498,7 @@ export class Dashboard {
     };
 
     clearNodeData(this.main.root);
-    relabelled.forEach((node) => node.redrawText(node.data.label));
+    for (const [node, calls] of relabelled) calls.forEach((args) => node.redrawText(...args));
     if (outdated.size > 0) {
       // No title has been measured yet, and the layout depends on their widths
       const measureTitles = (node) => {

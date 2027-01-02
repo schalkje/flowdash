@@ -81,7 +81,11 @@ export default class GroupNode extends BaseContainerNode {
       const margins = marginZone.getMargins();
       const headerHeight = headerZone.getHeaderHeight();
       const newSize = {
-        width: Math.max(this.minimumSize.width, contentWidth + margins.left + margins.right),
+        width: Math.max(
+          this.minimumSize.width,
+          headerZone.getMinWidth?.() ?? 0,
+          contentWidth + margins.left + margins.right,
+        ),
         height: Math.max(
           this.minimumSize.height,
           headerHeight + margins.top + contentHeight + margins.bottom,
