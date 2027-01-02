@@ -39,11 +39,12 @@ export class StatusManager {
       return NodeStatus.UPDATED;
     }
 
-    // Priority order: Error > Warning > Delayed > Unknown > Updating > Updated > Skipped > Ready
+    // Priority order: Error > Warning > Delayed > Late > Unknown > Updating > Updated > Skipped > Ready
     const priority = [
       NodeStatus.ERROR,
       NodeStatus.WARNING,
       NodeStatus.DELAYED,
+      NodeStatus.LATE,
       NodeStatus.UNKNOWN,
       NodeStatus.UPDATING,
       NodeStatus.UPDATED,
@@ -113,6 +114,7 @@ export class StatusManager {
       NodeStatus.ERROR,
       NodeStatus.WARNING,
       NodeStatus.DELAYED,
+      NodeStatus.LATE,
       NodeStatus.UNKNOWN,
       NodeStatus.UPDATING,
       NodeStatus.UPDATED,
@@ -124,7 +126,9 @@ export class StatusManager {
   }
 
   static isErrorStatus(status) {
-    return [NodeStatus.ERROR, NodeStatus.WARNING, NodeStatus.DELAYED].includes(status);
+    return [NodeStatus.ERROR, NodeStatus.WARNING, NodeStatus.DELAYED, NodeStatus.LATE].includes(
+      status,
+    );
   }
 
   static isProcessStatus(status) {

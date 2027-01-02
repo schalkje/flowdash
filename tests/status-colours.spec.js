@@ -1,0 +1,199 @@
+// The colours of the statuses Unknown and Late, on nodes and on containers.
+import { test, expect } from '@playwright/test';
+import { settled } from './helpers/canvas.js';
+import { baselineData, loadDashboard } from './helpers/api-hooks.js';
+
+const OTHER_THEMES = [
+  'brutalism',
+  'cyberpunk',
+  'flat',
+  'glassmorphism',
+  'high-contrast-dark',
+  'high-contrast-light',
+  'neumorphism',
+  'retro',
+];
+
+const KINDS = ['node', 'rect', 'circle', 'collapsed', 'expanded'];
+
+const nodesWith = (status) => {
+  const role = (id, name, state) => ({
+    id: `${id}-${name}`,
+    label: name,
+    type: 'Node',
+    role: name,
+    state,
+  });
+  const foundation = (kind) => ({
+    id: `${kind}-${status}`,
+    label: `${status} ${kind}`,
+    type: 'Foundation',
+    state: status,
+    children: [
+      role(`${kind}-${status}`, 'raw', 'Updated'),
+      role(`${kind}-${status}`, 'base', status),
+    ],
+  });
+  return [
+    { id: `node-${status}`, label: status, type: 'Node', state: status },
+    { id: `rect-${status}`, label: status, type: 'rect', state: status },
+    { id: `circle-${status}`, label: status, type: 'Circle', state: status },
+    foundation('collapsed'),
+    foundation('expanded'),
+  ];
+};
+
+/** Opens a dashboard with Unknown, Late and Delayed nodes in a theme, on top of the base styles. */
+async function openInTheme(page, theme) {
+  const defaults = baselineData();
+  await loadDashboard(page, {
+    ...defaults,
+    settings: {
+      ...defaults.settings,
+      toggleCollapseOnStatusChange: false,
+      cascadeOnStatusChange: false,
+    },
+    nodes: [
+      {
+        id: 'root',
+        label: 'Root',
+        type: 'Columns',
+        children: ['Unknown', 'Late', 'Delayed'].map((status) => ({
+          id: `lane-${status}`,
+          label: status,
+          type: 'Lane',
+          children: nodesWith(status),
+        })),
+      },
+    ],
+  });
+  await settled(page);
+  await page.evaluate(() => {
+    const { root } = /** @type {any} */ (window).dashboard.main;
+    for (const status of ['Unknown', 'Late', 'Delayed']) {
+      root.getNode(`collapsed-${status}`).collapsed = true;
+      // Without cascading a container does not take its own status from the data.
+      root.getNode(`collapsed-${status}`).status = status;
+      root.getNode(`expanded-${status}`).status = status;
+    }
+  });
+  await settled(page);
+  await page.addStyleTag({ url: `/dashboard/themes/${theme}/flowdash.css` });
+  // A colour that is still changing would be read half way.
+  await page.addStyleTag({
+    content: '* { transition: none !important; animation: none !important; }',
+  });
+}
+
+/** What is drawn for a node: its fill, border and label. */
+const look = (page, id) =>
+  page.evaluate((nodeId) => {
+    const node = document.getElementById(nodeId);
+    const shape = node.querySelector(
+      ':scope > .shape, :scope > .zone-container > .container-shape',
+    );
+    const label = node.querySelector(':scope > .label, :scope > .zone-header > .header-text');
+    const style = getComputedStyle(shape);
+    return {
+      status: node.getAttribute('status'),
+      expanded: node.classList.contains('expanded'),
+      fill: style.fill,
+      opacity: Number(style.fillOpacity),
+      border: style.stroke,
+      pattern: style.strokeDasharray,
+      label: getComputedStyle(label).fill,
+    };
+  }, id);
+
+const isRed = (colour) => {
+  const [red, green, blue] = colour.match(/[\d.]+/g).map(Number);
+  return red > green + 80 && red > blue + 80;
+};
+
+const COLOURS = {
+  light: {
+    fill: 'rgb(224, 224, 224)',
+    expandedOpacity: 0.5,
+    unknownBorder: 'rgb(192, 192, 192)',
+    late: 'rgb(200, 24, 29)',
+  },
+  dark: {
+    fill: 'rgb(42, 47, 58)',
+    expandedOpacity: 0.4,
+    unknownBorder: 'rgb(74, 81, 96)',
+    late: 'rgb(255, 58, 58)',
+  },
+};
+
+for (const [theme, colours] of Object.entries(COLOURS)) {
+  test(`${theme}: Unknown is a neutral grey`, async ({ page }) => {
+    await openInTheme(page, theme);
+    for (const kind of KINDS) {
+      const expanded = kind === 'expanded';
+      const drawn = await look(page, `${kind}-Unknown`);
+      expect.soft(drawn, kind).toMatchObject({
+        status: 'Unknown',
+        fill: colours.fill,
+        opacity: expanded ? colours.expandedOpacity : 1,
+      });
+      // An expanded container keeps the quiet border of the theme.
+      if (!expanded) expect.soft(drawn.border, kind).toBe(colours.unknownBorder);
+      expect.soft(drawn.label, kind).not.toBe(colours.late);
+    }
+  });
+
+  test(`${theme}: Late is like Unknown, with a red border and label`, async ({ page }) => {
+    await openInTheme(page, theme);
+    for (const kind of KINDS) {
+      expect.soft(await look(page, `${kind}-Late`), kind).toMatchObject({
+        status: 'Late',
+        fill: colours.fill,
+        opacity: kind === 'expanded' ? colours.expandedOpacity : 1,
+        border: colours.late,
+        label: colours.late,
+      });
+    }
+  });
+}
+
+for (const theme of [...Object.keys(COLOURS), ...OTHER_THEMES]) {
+  test(`${theme}: a node in a late container keeps its own label colour`, async ({ page }) => {
+    await openInTheme(page, theme);
+    const inLate = await look(page, 'expanded-Late-raw');
+    expect(inLate.status).toBe('Updated');
+    expect(inLate).toEqual(await look(page, 'expanded-Unknown-raw'));
+  });
+}
+
+for (const theme of [...Object.keys(COLOURS), ...OTHER_THEMES]) {
+  test(`${theme}: the title bar does not hide the border of a collapsed late container`, async ({
+    page,
+  }) => {
+    await openInTheme(page, theme);
+    const bar = page.locator('#collapsed-Late > .zone-header > .header-background');
+    await expect(bar).toHaveCSS('fill', 'rgba(0, 0, 0, 0)');
+    await expect(bar).toHaveCSS('stroke', 'none');
+  });
+}
+
+for (const theme of OTHER_THEMES) {
+  test(`${theme}: Late differs from Unknown and Delayed`, async ({ page }) => {
+    await openInTheme(page, theme);
+    for (const kind of KINDS) {
+      const late = await look(page, `${kind}-Late`);
+      expect.soft(late.status, kind).toBe('Late');
+      for (const colour of [late.border, late.label]) {
+        expect.soft(isRed(colour), `${kind}: ${colour} is red`).toBe(true);
+      }
+      for (const status of ['Unknown', 'Delayed']) {
+        const other = await look(page, `${kind}-${status}`);
+        expect.soft(late.border, `${kind}: border of ${status}`).not.toBe(other.border);
+        expect.soft(late.label, `${kind}: label of ${status}`).not.toBe(other.label);
+        if (theme.startsWith('high-contrast')) {
+          expect.soft(late.pattern, `${kind}: pattern of ${status}`).not.toBe(other.pattern);
+          expect.soft(late.pattern, kind).not.toBe('none');
+        }
+      }
+    }
+  });
+}

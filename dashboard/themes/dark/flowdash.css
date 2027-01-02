@@ -19,6 +19,11 @@
   --fd-validation-tape-dark: #0b0e14;
   --fd-validation-text-on-red: #ffffff;
 
+  /* The status Late: neutral, with a red border and label */
+  --fd-status-late: #2a2f3a;
+  --fd-status-late-accent: #ff3a3a;
+  --fd-status-late-expanded-opacity: 0.4;
+
   /* Validation-state palette — dark theme: brighter tones for contrast. */
   --fd-validation-state-error: #ef4444;
   --fd-validation-state-warning: #fbbf24;
@@ -391,6 +396,11 @@ text,
   stroke: #4a5160 !important;
   filter: none !important;
   animation: none !important;
+}
+
+/* The base styles make an Unknown node almost transparent */
+.shape[status='Unknown'] {
+  fill-opacity: 1 !important;
 }
 
 /* Collapsed-container fills */

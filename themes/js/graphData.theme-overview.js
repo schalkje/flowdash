@@ -19,6 +19,7 @@ const STATUSES = [
   'Updated',
   'Skipped',
   'Delayed',
+  'Late',
   'Warning',
   'Error',
 ];

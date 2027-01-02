@@ -64,6 +64,11 @@
   --fd-validation-tape-yellow: #ffd000;
   --fd-validation-tape-dark: #000000;
   --fd-validation-text-on-red: #ffffff;
+
+  /* The status Late: neutral, with a red border and label */
+  --fd-status-late: #e8e8e8;
+  --fd-status-late-accent: #a30000;
+  --fd-status-late-expanded-opacity: 0.5;
 }
 
 body {
@@ -303,6 +308,19 @@ text,
   stroke-width: 3;
   stroke-dasharray: 6 6;
 }
+/* Late: the colours come from the base styles; the line pattern is its own */
+.shape[status='Late'],
+.collapsed[status='Late'] .container-shape,
+.adapter.expanded[status='Late'] > .zone-container > .container-shape,
+.Adapter.expanded[status='Late'] > .zone-container > .container-shape,
+.mart.expanded[status='Late'] > .zone-container > .container-shape,
+.Mart.expanded[status='Late'] > .zone-container > .container-shape,
+.foundation.expanded[status='Late'] > .zone-container > .container-shape,
+.Foundation.expanded[status='Late'] > .zone-container > .container-shape {
+  stroke-width: 2;
+  stroke-dasharray: 16 4;
+}
+
 .shape[status='Warning'],
 .node.shape[status='Warning'] {
   fill: var(--fd-status-warning);

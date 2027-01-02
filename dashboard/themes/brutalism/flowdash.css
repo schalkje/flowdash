@@ -26,6 +26,11 @@
   --fd-validation-tape-yellow: #ffd400;
   --fd-validation-tape-dark: #000000;
   --fd-validation-text-on-red: #ffffff;
+
+  /* The status Late: neutral, with a red border and label */
+  --fd-status-late: #e6e6e6;
+  --fd-status-late-accent: #d00000;
+  --fd-status-late-expanded-opacity: 0.5;
 }
 
 body {
@@ -368,6 +373,10 @@ text,
 .collapsed[status='Delayed'] > .zone-header > .header-background {
   fill: #ffb02e !important;
   stroke: #000 !important;
+}
+/* On the black title bar of an expanded container: a lighter red */
+.expanded[status='Late'] > .zone-header > .header-text.header-text {
+  fill: #ff6b6b !important;
 }
 .collapsed[status='Warning'] > .zone-header > .header-background {
   fill: #ff9f0a !important;

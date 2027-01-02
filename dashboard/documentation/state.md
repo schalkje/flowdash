@@ -13,6 +13,7 @@ Node states are defined in the `NodeStatus` object and represent the current sta
 | `READY`        |       Process       | Node is ready to be processed                                                                  |
 | `UPDATING`     |       Process       | Node is currently being updated/processed                                                      |
 | `DELAYED`      |       Process       | Node processing is delayed                                                                     |
+| `LATE`         |       Process       | Node is late. Behaves like `DELAYED`, with a quieter look                                      |
 | `ERROR`        | Process / End state | Node has encountered an error                                                                  |
 | `UPDATED`      |      End state      | Node has been successfully updated                                                             |
 | `SKIPPED`      |      End state      | Node was skipped during processing                                                             |

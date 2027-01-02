@@ -35,6 +35,11 @@
   --fd-validation-tape-yellow: #ffc400;
   --fd-validation-tape-dark: #0b0a10;
   --fd-validation-text-on-red: #ffffff;
+
+  /* The status Late: neutral, with a red border and label */
+  --fd-status-late: #18172e;
+  --fd-status-late-accent: #ff3366;
+  --fd-status-late-expanded-opacity: 0.5;
 }
 
 body {

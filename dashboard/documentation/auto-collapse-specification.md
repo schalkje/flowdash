@@ -46,6 +46,7 @@ When `toggleCollapseOnStatusChange` is enabled:
    - `ERROR` - Node encountered an error
    - `WARNING` - Node has a warning
    - `DELAYED` - Node processing is delayed
+   - `LATE` - Node is late
    - `UPDATING` - Node is currently being updated
    - `UNKNOWN` - Node status is unknown
    - `UNDETERMINED` - Node status hasn't been determined yet
@@ -66,6 +67,7 @@ export const NodeStatus = Object.freeze({
   SKIPPED: 'Skipped', // Skipped as expected → COLLAPSE
   // Error states (problems)
   DELAYED: 'Delayed', // Processing delayed → EXPAND
+  LATE: 'Late', // Late → EXPAND
   WARNING: 'Warning', // Has warnings → EXPAND
   ERROR: 'Error', // Has errors → EXPAND
 });
@@ -82,6 +84,7 @@ export const NodeStatus = Object.freeze({
 | `ERROR`        | ❌ No         | Problem state - needs visibility               |
 | `WARNING`      | ❌ No         | Problem state - needs visibility               |
 | `DELAYED`      | ❌ No         | Problem state - needs visibility               |
+| `LATE`         | ❌ No         | Problem state - needs visibility               |
 | `UPDATING`     | ❌ No         | Active state - needs visibility                |
 | `UNKNOWN`      | ❌ No         | Unclear state - keep visible for investigation |
 | `UNDETERMINED` | ❌ No         | Not yet evaluated - keep visible               |
@@ -229,11 +232,12 @@ When `cascadeOnStatusChange` is enabled, container status is derived from childr
 1. `ERROR`
 2. `WARNING`
 3. `DELAYED`
-4. `UNKNOWN`
-5. `UPDATING`
-6. `UPDATED`
-7. `SKIPPED`
-8. `READY`
+4. `LATE`
+5. `UNKNOWN`
+6. `UPDATING`
+7. `UPDATED`
+8. `SKIPPED`
+9. `READY`
 
 **Special Case:** If children have only `SKIPPED` and/or `UPDATED` statuses (any mix), the container status becomes `UPDATED`.
 

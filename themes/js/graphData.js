@@ -54,6 +54,7 @@ export const demoData = {
         { id: 'n-updated', label: 'Updated', type: 'rect', state: 'Updated' },
         { id: 'n-skipped', label: 'Skipped', type: 'rect', state: 'Skipped' },
         { id: 'n-delayed', label: 'Delayed', type: 'rect', state: 'Delayed' },
+        { id: 'n-late', label: 'Late', type: 'rect', state: 'Late' },
         { id: 'n-warning', label: 'Warning', type: 'rect', state: 'Warning' },
         { id: 'n-error', label: 'Error', type: 'rect', state: 'Error' },
       ],

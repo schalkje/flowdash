@@ -28,6 +28,7 @@
 | Updated      | pale green `#ccffcc`  | dark green `#005500` (9.4:1)  | solid                 | 3     |
 | Skipped      | pale yellow `#ffffcc` | dark olive `#5a5a00` (9:1)    | long-short `12 4 4 4` | 2     |
 | Delayed      | pale amber `#ffe0b3`  | dark amber `#7a4500` (6.7:1)  | medium dashes `6 6`   | 3     |
+| Late         | `#e8e8e8`             | dark red `#a30000` (6.7:1)    | long dashes `16 4`    | 2     |
 | Warning      | pale orange `#ffd6a5` | dark orange `#7a3300` (8.5:1) | dash-dot `10 3 2 3`   | 4     |
 | Error        | pale red `#ffcccc`    | dark red `#a30000` (7.5:1)    | tight dashes `4 3`    | 5     |
 

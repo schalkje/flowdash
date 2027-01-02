@@ -34,6 +34,11 @@
   --fd-validation-tape-dark: #181311;
   --fd-validation-text-on-red: #ffffff;
 
+  /* The status Late: neutral, with a red border and label */
+  --fd-status-late: #e0e0e0;
+  --fd-status-late-accent: #c8181d;
+  --fd-status-late-expanded-opacity: 0.5;
+
   /* Validation-state palette (8-state vocab; 'na' has no variable — nothing renders) */
   --fd-validation-state-error: #c8181d;
   --fd-validation-state-warning: #f2c70b;

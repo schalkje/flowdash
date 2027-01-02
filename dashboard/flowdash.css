@@ -6,6 +6,11 @@
    /dashboard/documentation/validation-indicators.md.
    ------------------------------------------------------------------ */
 :root {
+  /* The status Late: a theme can set its own colours */
+  --fd-status-late: #e0e0e0;
+  --fd-status-late-accent: #c8181d;
+  --fd-status-late-expanded-opacity: 0.5;
+
   --fd-validation-red: #c8181d;
   --fd-validation-red-bright: #e63a3a;
   --fd-validation-red-deep: #4a0606;
@@ -480,6 +485,41 @@ svg.canvas {
 .rect.shape[status='Error'] {
   fill: red;
   fill-opacity: 1;
+}
+
+/*
+    Late: neutral like Unknown, but with a red border and label. These rules are for
+    every theme; a theme sets the colours. The label rules use > so that they skip
+    the nodes inside a container, which have a status of their own. A class that is
+    there twice makes a rule win from the theme's rules for all nodes.
+*/
+.shape.shape[status='Late'],
+.collapsed[status='Late'] > .zone-container > .container-shape {
+  fill: var(--fd-status-late) !important;
+  fill-opacity: 1 !important;
+  stroke: var(--fd-status-late-accent) !important;
+}
+
+.adapter.expanded[status='Late'] > .zone-container > .container-shape,
+.Adapter.expanded[status='Late'] > .zone-container > .container-shape,
+.mart.expanded[status='Late'] > .zone-container > .container-shape,
+.Mart.expanded[status='Late'] > .zone-container > .container-shape,
+.foundation.expanded[status='Late'] > .zone-container > .container-shape,
+.Foundation.expanded[status='Late'] > .zone-container > .container-shape {
+  fill: var(--fd-status-late) !important;
+  fill-opacity: var(--fd-status-late-expanded-opacity) !important;
+  stroke: var(--fd-status-late-accent) !important;
+}
+
+/* A title bar with a colour of its own would hide the red border */
+.collapsed[status='Late'] > .zone-header > .header-background {
+  fill: transparent !important;
+  stroke: none !important;
+}
+
+[status='Late'] > .label.label.label,
+[status='Late'] > .zone-header > .header-text.header-text {
+  fill: var(--fd-status-late-accent) !important;
 }
 
 /*

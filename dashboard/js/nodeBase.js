@@ -16,6 +16,7 @@ export const NodeStatus = Object.freeze({
   SKIPPED: 'Skipped',
   // error states
   DELAYED: 'Delayed',
+  LATE: 'Late',
   WARNING: 'Warning',
   ERROR: 'Error',
 });
