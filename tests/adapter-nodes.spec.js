@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { canvas, openDemo } from './helpers/canvas.js';
+import { FIXTURE_URL } from './helpers/api-hooks.js';
 
 // Clean adapter tests: three categories applied across pages
 // 1) Node and edge positioning
@@ -531,4 +532,32 @@ test.describe('Adapter Nodes - Clean Suite', () => {
       });
     }
   });
+});
+
+test('an adapter without children shows the same nodes as one with an empty list (#83)', async ({
+  page,
+}) => {
+  await page.goto(FIXTURE_URL);
+  await page.waitForFunction(() => typeof window.buildDashboard === 'function');
+  const shown = await page.evaluate(async () => {
+    const settings = { toggleCollapseOnStatusChange: false };
+    const result = {};
+    for (const [name, extra] of Object.entries({
+      empty: { children: [] },
+      missing: {},
+      null: { children: null },
+    })) {
+      const adapter = { id: 'a', label: 'A', type: 'Adapter', ...extra };
+      const lane = { id: 'lane', label: 'Lane', type: 'Lane', children: [adapter] };
+      const dashboard = await window.buildDashboard({ settings, nodes: [lane], edges: [] });
+      result[name] = [...document.querySelectorAll('#graph g[id$="_a"]:not(.edge)')].map(
+        (node) => node.id,
+      );
+      dashboard.destroy();
+    }
+    return result;
+  });
+  expect(shown.empty.toSorted()).toEqual(['archive_a', 'staging_a', 'transform_a']);
+  expect(shown.missing).toEqual(shown.empty);
+  expect(shown.null).toEqual(shown.empty);
 });

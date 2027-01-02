@@ -52,6 +52,7 @@ export default class AdapterNode extends BaseContainerNode {
   }
 
   static initializeNodeDataStatic(nodeData) {
+    if (!nodeData.children) nodeData.children = [];
     if (!nodeData.width) nodeData.width = 334;
     if (!nodeData.height) nodeData.height = 74;
     if (!nodeData.layout || typeof nodeData.layout !== 'object') nodeData.layout = {};
@@ -125,9 +126,6 @@ export default class AdapterNode extends BaseContainerNode {
         nodeData.layout.arrangement = 1;
       }
     }
-
-    // Ensure children array exists and pre-populate with child data
-    if (!nodeData.children) nodeData.children = [];
 
     // Validate explicit children roles when provided and normalize when possible
     if (nodeData.children.length > 0) {
